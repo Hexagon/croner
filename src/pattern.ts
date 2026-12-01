@@ -197,6 +197,11 @@ class CronPattern {
       }
     }
 
+    // A day field is unrestricted when its first list item is a wildcard, so "*,15" counts as
+    // "*" when combining day-of-month and day-of-week (OCPS 1.0 section 6.1). Read it before
+    // L and LW are taken out of the list, so that "L,*" stays restricted.
+    this.starDOM = parts[3].split(",")[0] === "*";
+
     // Convert 'L' to the lastDayOfMonth flag and 'LW' to the lastWeekday flag in day-of-month.
     // Both are values of their own, and can be items in a list: "L", "LW", "15,L", "1W,15W,LW", "L,LW"
     if (parts[3].toUpperCase().indexOf("L") >= 0) {
@@ -215,11 +220,6 @@ class CronPattern {
       if (items.some((item) => item.toUpperCase() === "L")) this.lastDayOfMonth = true;
       if (items.some((item) => item.toUpperCase() === "LW")) this.lastWeekday = true;
       parts[3] = items.filter((item) => !/^LW?$/i.test(item)).join(",");
-    }
-
-    // Check for starDOM
-    if (parts[3] == "*") {
-      this.starDOM = true;
     }
 
     // Check for starYear
@@ -248,10 +248,8 @@ class CronPattern {
       }
     }
 
-    // Check for starDOW
-    if (parts[5] == "*") {
-      this.starDOW = true;
-    }
+    // Check for starDOW, the first list item decides as for day-of-month
+    this.starDOW = parts[5].split(",")[0] === "*";
 
     // Apply mode-specific overrides
     switch (this.mode) {

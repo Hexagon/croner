@@ -168,6 +168,38 @@ test("OCPS 1.0: Day of month and day of week should use OR logic by default (leg
   );
 });
 
+test("OCPS 1.0: A day field whose first list item is * is unrestricted", function () {
+  const runs = (pattern: string) =>
+    new Cron(pattern, { timezone: "UTC" }).nextRuns(3, "2026-12-01T00:00:00Z").map((d) =>
+      d.toISOString()
+    );
+  const mondays = [
+    "2026-12-07T12:00:00.000Z",
+    "2026-12-14T12:00:00.000Z",
+    "2026-12-21T12:00:00.000Z",
+  ];
+  const firsts = [
+    "2026-12-01T12:00:00.000Z",
+    "2027-01-01T12:00:00.000Z",
+    "2027-02-01T12:00:00.000Z",
+  ];
+  const everyDay = [
+    "2026-12-01T12:00:00.000Z",
+    "2026-12-02T12:00:00.000Z",
+    "2026-12-03T12:00:00.000Z",
+  ];
+
+  // Only the day-of-week field restricts the days
+  assertEquals(runs("0 12 *,1 * MON"), mondays);
+  assertEquals(runs("0 12 ?,1 * MON"), mondays);
+  // Only the day-of-month field restricts the days
+  assertEquals(runs("0 12 1 * *,MON"), firsts);
+  // A wildcard later in the list leaves the field restricted, so OR applies
+  assertEquals(runs("0 12 1,* * MON"), everyDay);
+  assertEquals(runs("0 12 L,* * MON"), everyDay);
+  assertEquals(runs("0 12 1 * MON,*"), everyDay);
+});
+
 // Section 6.2: Error Handling
 test("OCPS 1.0: Should reject out-of-range minute value", function () {
   assertThrows(() => {
