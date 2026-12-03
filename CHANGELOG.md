@@ -7,12 +7,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-### Changed
+## [11.1.0] - 2026-12-03
 
-- The README and docs say that a fixed-time job in a DST gap that ends at midnight (e.g.
-  America/Nuuk on 30 March 2024) does not run that day, as no valid time is left on it (#466).
 ### Added
 
+- `job.describe()` describes the pattern in words, as `describe()` in croner-rust, e.g.
+  `"At 12:00, on Monday, Tuesday, Wednesday, Thursday, and Friday."` for `0 12 * * MON-FRI`.
+  English is the default, `swedish` is included, and a language of your own (type
+  `CronDescribeLanguage`) can be passed, or one spread to change parts of it, such as `timeOfDay`
+  for a 12-hour clock. Returns `undefined` for date-based jobs.
 - `LW` can be an item in a day-of-month list, as in croner-rust, so `0 0 L,LW * *` runs on the last day
   and the last weekday of the month, and `0 0 1W,15W,LW * *` on the weekdays nearest the 1st and
   the 15th and the last weekday. `L` and `LW` still have to be values of their own, so `5L` and
@@ -24,6 +27,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   second job was created without a name.
 - `job.options` is a copy now, so changing the object passed to `new Cron()` after the job is
   created (for example `context`, `catch` or `protect`) no longer affects the job.
+- The README and docs say that a fixed-time job in a DST gap that ends at midnight (e.g.
+  America/Nuuk on 30 March 2024) does not run that day, as no valid time is left on it (#466).
 
 ### Fixed
 
