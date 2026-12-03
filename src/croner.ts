@@ -37,6 +37,7 @@ import {
   type ProtectCallbackFn,
 } from "./options.ts";
 import { isCronCallback, isFunction, unrefTimer } from "./utils.ts";
+import { type CronDescribeLanguage, describePattern, english, swedish } from "./describe.ts";
 import {
   createTimePoint,
   findOffsetChange,
@@ -422,6 +423,19 @@ class Cron<T = undefined> {
       return void 0;
     }
     return this._states.pattern ? this._states.pattern.pattern : void 0;
+  }
+
+  /**
+   * Describe the pattern in words, such as "At 12:00, on Monday, Tuesday, Wednesday, Thursday,
+   * and Friday." for "0 12 * * MON-FRI".
+   * Returns undefined when the job was created with a Date or ISO 8601 string instead of a cron pattern.
+   *
+   * @param language - Phrases to use, `english` (default), `swedish` or your own
+   * @returns Description of the pattern, or undefined for date-based jobs
+   */
+  public describe(language: CronDescribeLanguage = english): string | undefined {
+    if (this._states.once || !this._states.pattern) return void 0;
+    return describePattern(this._states.pattern, !!this.options.domAndDow, language);
   }
 
   /**
@@ -1043,11 +1057,14 @@ export {
   type CatchCallbackFn,
   Cron,
   CronDate,
+  type CronDescribeLanguage,
   type CronFixedTimeRule,
   CronIterator,
   type CronMode,
   type CronOptions,
   CronPattern,
+  english,
   type ProtectCallbackFn,
   scheduledJobs,
+  swedish,
 };

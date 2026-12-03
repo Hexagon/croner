@@ -75,13 +75,13 @@ const { Cron } = require("croner");
 Using Deno
 
 ```typescript
-import { Cron } from "jsr:@hexagon/croner@11.0.1";
+import { Cron } from "jsr:@hexagon/croner@11.1.0";
 ```
 
 In a webpage using the UMD-module
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/croner@11.0.1/dist/croner.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/croner@11.1.0/dist/croner.umd.js"></script>
 ```
 
 ## Documentation
@@ -126,6 +126,7 @@ job.isBusy(); 		// Indicates if the job is currently busy doing work (true or fa
 
 job.getPattern(); 	// Returns the original pattern string
 job.getOnce(); 		// Returns the original run-once date (Date or null)
+job.describe(); 	// Describes the pattern in words, e.g. "At 12:00, on Monday." Pass `swedish` or your own phrases for another language.
 ```
 
 #### Control functions
