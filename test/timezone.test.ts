@@ -528,8 +528,9 @@ test("msToNext with an ISO string should read it in the job timezone", function 
 });
 
 test("An ISO string should keep its time when the host timezone skips it (DST gap)", function () {
-  // Each string is in the spring forward gap of one of the host timezones CI runs in
-  // (America/New_York, Australia/Adelaide, Europe), but exists in the job timezone
+  // The first two strings are in the spring forward gap of a host timezone CI runs in
+  // (America/New_York, Australia/Adelaide), the third in the gap of most European timezones.
+  // All three exist in the job timezone
   for (const str of ["2025-03-09T02:30:00", "2025-10-05T02:30:00", "2025-03-30T02:30:00"]) {
     const utc = new Date(str + "Z");
     const tokyo = new Date(utc.getTime() - 9 * 3600000);
@@ -545,4 +546,32 @@ test("An ISO string should keep its time when the host timezone skips it (DST ga
       new Date(utc.getTime() + 60000).toISOString(),
     );
   }
+});
+
+test("A space or a lowercase t between date and time should keep the time in a host DST gap", function () {
+  // 02:30 on 2026-03-08 is in the spring forward gap of America/New_York, 02:30 on 2026-10-04
+  // in the gap of Australia/Adelaide. Both exist in Asia/Tokyo
+  for (const day of ["2026-03-08", "2026-10-04"]) {
+    const expected = new Date(Date.parse(day + "T02:30:00Z") - 9 * 3600000 + 30 * 60000);
+    for (const str of [day + " 02:30:00", day + "t02:30:00", day + "T02:30:00"]) {
+      assertEquals(
+        new Cron("0 * * * *", { timezone: "Asia/Tokyo" }).nextRun(str)?.toISOString(),
+        expected.toISOString(),
+      );
+    }
+  }
+});
+
+test("A date string without a time should be read as 00:00:00, whatever the host timezone", function () {
+  const startAt = "2016-12-01";
+  const ref = new Date("2016-11-01T00:00:00Z");
+  const inZone = new Cron("0 0 * * * *", { timezone: "Europe/Stockholm", startAt });
+  const inOffset = new Cron("0 0 * * * *", { utcOffset: 120, startAt });
+  const local = new Cron("0 0 * * * *", { startAt });
+
+  // In the job timezone when there is one
+  assertEquals(inZone.nextRun(ref)?.toISOString(), "2016-11-30T23:00:00.000Z");
+  assertEquals(inOffset.nextRun(ref)?.toISOString(), "2016-11-30T22:00:00.000Z");
+  // In local time when there is none
+  assertEquals(local.nextRun(new Date(2016, 10, 1))?.getTime(), new Date(2016, 11, 1).getTime());
 });

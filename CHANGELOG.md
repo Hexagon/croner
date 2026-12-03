@@ -49,8 +49,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - With `timezone` or `utcOffset` set, an ISO 8601 string without an offset, such as
   `2025-03-09T02:30:00`, was moved past the gap when that time was in a DST gap of the system
   timezone (here America/New_York), even if it exists in the job timezone. This affected one-off
-  jobs, `startAt`, `stopAt`, `match()` and references passed to `nextRun()` and `previousRuns()`
-  (#478).
+  jobs, `startAt`, `stopAt`, `match()` and references passed to `nextRun()` and `previousRuns()`.
+  The same holds with a space or a lowercase `t` between the date and the time (#478).
+- A date string without a time, such as `startAt: "2016-12-01"`, is now read as 00:00:00 in the
+  job timezone, or in local time when no `timezone` or `utcOffset` is set. It was read as
+  midnight UTC and then shifted by the UTC offset of the system timezone, so the result depended
+  on the host (#478).
 
 ## [11.0.1] - 2026-11-14
 
