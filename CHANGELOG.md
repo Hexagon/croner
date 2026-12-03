@@ -41,6 +41,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   replaced `startAt` and `stopAt` with CronDates. Frozen options threw a TypeError, and a second
   job created with the same object could be scheduled differently, as a one-off date in the same
   second as a `startAt` with milliseconds was dropped. The job now works on a copy, see Changed.
+- A day field whose first list item is `*` (or `?`) counts as unrestricted, as in OCPS 1.0
+  revision 3, section 6.1. `0 12 *,1 * MON` ran every day and runs on Mondays only now, and
+  `0 12 1 * *,MON` runs on the 1st only. A `*` later in the list leaves the field restricted, so
+  `0 12 1,* * MON` still runs every day. `0 12 L,* * MON` ran on Mondays only and now runs every
+  day, the same as `1,*` (#477).
 
 ## [11.0.1] - 2026-11-14
 
