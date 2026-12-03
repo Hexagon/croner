@@ -526,3 +526,23 @@ test("msToNext with an ISO string should read it in the job timezone", function 
   assertEquals(offset.msToNext("2026-01-01T00:00:00"), 60000);
   assertEquals(utcOffsetZero.msToNext("2026-03-08T01:59:59Z"), 3601000);
 });
+
+test("An ISO string should keep its time when the host timezone skips it (DST gap)", function () {
+  // Each string is in the spring forward gap of one of the host timezones CI runs in
+  // (America/New_York, Australia/Adelaide, Europe), but exists in the job timezone
+  for (const str of ["2025-03-09T02:30:00", "2025-10-05T02:30:00", "2025-03-30T02:30:00"]) {
+    const utc = new Date(str + "Z");
+    const tokyo = new Date(utc.getTime() - 9 * 3600000);
+
+    assertEquals(
+      new Cron(str, { timezone: "Asia/Tokyo" }).getOnce()?.toISOString(),
+      tokyo.toISOString(),
+    );
+    assertEquals(new Cron(str, { utcOffset: 0 }).getOnce()?.toISOString(), utc.toISOString());
+    assertEquals(new Cron("0 30 2 * * *", { timezone: "Etc/UTC" }).match(str), true);
+    assertEquals(
+      new Cron("0 * * * * *", { timezone: "Etc/UTC" }).nextRun(str)?.toISOString(),
+      new Date(utc.getTime() + 60000).toISOString(),
+    );
+  }
+});

@@ -41,6 +41,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   replaced `startAt` and `stopAt` with CronDates. Frozen options threw a TypeError, and a second
   job created with the same object could be scheduled differently, as a one-off date in the same
   second as a `startAt` with milliseconds was dropped. The job now works on a copy, see Changed.
+- With `timezone` or `utcOffset` set, an ISO 8601 string without an offset, such as
+  `2025-03-09T02:30:00`, was moved past the gap when that time was in a DST gap of the system
+  timezone (here America/New_York), even if it exists in the job timezone. This affected one-off
+  jobs, `startAt`, `stopAt`, `match()` and references passed to `nextRun()` and `previousRuns()`.
 
 ## [11.0.1] - 2026-11-14
 
