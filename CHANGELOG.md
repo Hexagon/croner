@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- With `interval` and a `startAt` in the past, the next match was skipped when it was more than one
+  interval after the last run but still ahead, e.g. `0 0 0 * * *` with `interval: 3600` and a
+  `startAt` two hours ago ran tomorrow at midnight instead of tonight.
+
 ## [11.1.0] - 2026-12-03
 
 ### Added
