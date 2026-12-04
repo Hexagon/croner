@@ -960,7 +960,8 @@ class Cron<T = undefined> {
     let previous = startAt;
     while (previous.getTime() + intervalMs <= nowMs) {
       const next = this._findOccurrence(previous, previous.getTime(), 1, true);
-      if (next === null) break;
+      // A run after now has not happened yet, it is the next run
+      if (next === null || next.getTime() > nowMs) break;
       previous = next;
     }
     return previous;

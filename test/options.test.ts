@@ -226,6 +226,22 @@ test("Valid interval starting in the future should give correct start date", fun
   assertEquals(nextRun?.getSeconds(), tomorrow.getSeconds());
 });
 
+test("Valid interval starting in the past should not skip a run that is still ahead", function () {
+  // The pattern matches once a day, in the coming hour. That is more than one interval after
+  // startAt, so it is the next run
+  const now = new Date();
+  const pattern = `0 0 ${(now.getUTCHours() + 1) % 24} * * *`;
+  const startAt = new Date(now.getTime() - 2 * 60 * 60 * 1000);
+
+  const nextRun = new Cron(pattern, {
+    timezone: "UTC",
+    interval: 60 * 60,
+    startAt: startAt.toISOString(),
+  }).nextRun();
+
+  assertEquals(nextRun, new Cron(pattern, { timezone: "UTC" }).nextRun());
+});
+
 for (const pattern of ["0 0 0 1 1 * 2020", "0 0 0 29 2 * 2021"]) {
   test(`Exhausted interval with startAt should return no runs: ${pattern}`, function () {
     const scheduler = new Cron(pattern, {
