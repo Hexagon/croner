@@ -75,13 +75,13 @@ const { Cron } = require("croner");
 Using Deno
 
 ```typescript
-import { Cron } from "jsr:@hexagon/croner@11.0.1";
+import { Cron } from "jsr:@hexagon/croner@11.1.0";
 ```
 
 In a webpage using the UMD-module
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/croner@11.0.1/dist/croner.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/croner@11.1.0/dist/croner.umd.js"></script>
 ```
 
 ## Documentation
@@ -126,6 +126,7 @@ job.isBusy(); 		// Indicates if the job is currently busy doing work (true or fa
 
 job.getPattern(); 	// Returns the original pattern string
 job.getOnce(); 		// Returns the original run-once date (Date or null)
+job.describe(); 	// Describes the pattern in words, e.g. "At 12:00, on Monday." Pass `swedish` or your own phrases for another language.
 ```
 
 #### Control functions
@@ -198,13 +199,14 @@ Croner uses [Vixie Cron](https://en.wikipedia.org/wiki/Cron#CRON_expression) bas
 *   **Advanced calendar modifiers**:
 	-   *L*: Last day of month or last occurrence of a weekday. `L` in day-of-month = last day of month; `5#L` or `FRI#L` = last Friday of the month.
 	-	*W*: Nearest weekday. `15W` triggers on the weekday closest to the 15th (moves to Friday if 15th is Saturday, Monday if 15th is Sunday). Won't cross month boundaries.
+	-	*LW*: Last weekday (Monday to Friday) of the month, in day-of-month. `L` and `LW` are values of their own, but can be items in a list: `L,LW` = the last day and the last weekday; `1W,15W,LW` = the weekdays nearest the 1st and the 15th, and the last weekday. `5L` and `LW-5` are not valid.
 	-	*#*: Nth occurrence of a weekday. `5#2` = second Friday; `MON#1` = first Monday of the month.
 
 *   **Enhanced logical control**:
 	-   *+*: Explicit AND logic modifier. Prefix the day-of-week field with `+` to require both day-of-month AND day-of-week to match. Example: `0 12 1 * +MON` only triggers when the 1st is also a Monday.
 	-   *?*: Wildcard alias (behaves identically to `*`). **Non-portable**: Its use is discouraged in patterns intended for cross-system use. Supported in all fields for compatibility, but primarily meaningful in day-of-month and day-of-week fields.
 	-   DST handling, the same as [croner-rust](https://github.com/Hexagon/croner-rust) and based on Vixie cron, which deviates from OCPS 1.4 §4.3.1 (see below):
-		-   **Fixed-time jobs**, with a single value in each of seconds, minutes and hours by default (e.g. `0 30 2 * * *`): A time that occurs twice (DST fall back) runs once, at the first occurrence. A time that doesn't exist (DST spring forward) runs at the first valid time after the gap, on the same day.
+		-   **Fixed-time jobs**, with a single value in each of seconds, minutes and hours by default (e.g. `0 30 2 * * *`): A time that occurs twice (DST fall back) runs once, at the first occurrence. A time that doesn't exist (DST spring forward) runs at the first valid time after the gap, on the same day. When the gap ends at midnight (e.g. America/Nuuk on 30 March 2024, 23:00 -02:00 to 00:00 -01:00), no valid time is left on that day, and the run for that day is skipped.
 		-   **Interval jobs**, with a wildcard, step, range or list in seconds, minutes or hours (e.g. `*/5 * * * *` or `0 30 1,2 * * *`): A time that occurs twice runs on both occurrences, so the job keeps running through the repeated hour. A time that doesn't exist is skipped.
 		-   Which jobs are fixed-time jobs differs from Vixie cron. Vixie cron treats a job as wild only when its minute or hour field starts with `*`, so a list or range (e.g. `30 2,14 * * *`) is a fixed-time job there, but an interval job in Croner by default. Set the option `fixedTimeRule: "no-wildcard"` to treat every job without a wildcard (`*` or `?`) or step in seconds, minutes and hours as a fixed-time job. Steps without `*` (e.g. `0 0-23/2 * * *`) are still interval jobs, and times in a gap that meet at its end run once.
 		-   `nextRun()`, `nextRuns()`, `previousRuns()` and `enumerate()` move in real time. They never return a time they have passed, and cover the first pass through a repeated hour before the second.
@@ -231,7 +233,7 @@ Croner uses [Vixie Cron](https://en.wikipedia.org/wiki/Cron#CRON_expression) bas
 > The `#` character specifies the "nth" weekday of the month. For example, `5#2` = second Friday, `MON#1` = first Monday.
 > The `W` character operates within the current month and won't cross month boundaries. If the 1st is a Saturday, `1W` matches Monday the 3rd.
 > The `+` modifier (OCPS 1.4) enforces AND logic: `0 12 1 * +MON` only runs when the 1st is also a Monday.
-> **Quartz mode**: Enable `alternativeWeekdays: true` to use Quartz-style weekday numbering (1=Sunday, 2=Monday, ..., 7=Saturday) instead of the standard format (0=Sunday, 1=Monday, ..., 6=Saturday). This is useful for compatibility with Quartz cron expressions.
+> **Quartz mode**: Enable `alternativeWeekdays: true` to use Quartz-style weekday numbering (1=Sunday, 2=Monday, ..., 7=Saturday) instead of the standard format (0=Sunday, 1=Monday, ..., 6=Saturday). This is useful for compatibility with Quartz cron expressions. As in Quartz, a day-of-week range that ends before it starts wraps around the week in this mode: `SAT-SUN` (`7-1`) is Saturday and Sunday, `MON-SUN` is every day, `FRI-MON` is Friday to Monday and `FRI-TUE/2` is Friday, Sunday and Tuesday. In standard mode such a numeric range (e.g. `5-1`) throws.
 
 **Predefined schedule nicknames** are supported:
 

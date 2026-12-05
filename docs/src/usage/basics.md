@@ -50,6 +50,23 @@ job.isBusy();         // Indicates if the job is currently busy doing work (true
 
 job.getPattern();     // Returns the original cron pattern string, or undefined for date-based jobs
 job.getOnce();     // Returns the original run-once date (Date or null)
+job.describe( /*optional*/ language ); // Describe the pattern in words, or undefined for date-based jobs
+```
+
+### Describing a pattern
+
+`job.describe()` returns a description of the pattern in English, such as `"At 12:00, on Monday,
+Tuesday, Wednesday, Thursday, and Friday."` for `0 12 * * MON-FRI`. Pass `swedish`, or your own
+phrases, for another language. Spread a language to change parts of it:
+
+```ts
+import { Cron, english, swedish } from "croner";
+
+new Cron("0 12 * * MON-FRI").describe(swedish);
+// "Klockan 12:00, på måndag, tisdag, onsdag, torsdag och fredag."
+
+const twelveHour = { ...english, timeOfDay: (h, m) => `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}` };
+new Cron("0 14 * * *").describe(twelveHour); // "At 2:00 PM."
 ```
 
 ## Control Functions

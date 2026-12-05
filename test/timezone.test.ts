@@ -286,6 +286,19 @@ test("DST Gap (Spring Forward) - fixed-time job runs when the clock has jumped f
   nyJob.stop();
 });
 
+test("DST Gap (Spring Forward) - fixed-time job is skipped when the gap ends at midnight", function () {
+  // America/Nuuk: March 30, 2024 at 23:00 -02:00 -> 00:00 -01:00 (March 31)
+  // 23:30 doesn't exist and no valid time is left on March 30, so that day has no run (#466)
+  const job = new Cron("30 23 * * *", { paused: true, timezone: "America/Nuuk" });
+  const runs = job.nextRuns(3, "2024-03-30T01:00:00Z").map((d) => d.toISOString());
+  assertEquals(runs, [
+    "2024-03-30T01:30:00.000Z", // March 29 23:30 -02:00
+    "2024-04-01T00:30:00.000Z", // March 31 23:30 -01:00
+    "2024-04-02T00:30:00.000Z", // April 1 23:30 -01:00
+  ]);
+  job.stop();
+});
+
 test("OCPS 1.4 compliance: DST Overlap (Fall Back) - job should run once at first occurrence", function () {
   // OCPS 1.4 Section 4.3.1: When a scheduled time occurs twice due to DST overlap,
   // the job SHOULD run only once, at the first occurrence
@@ -512,4 +525,74 @@ test("msToNext with an ISO string should read it in the job timezone", function 
   assertEquals(newYork.msToNext("2026-01-01T00:00:00"), 60000);
   assertEquals(offset.msToNext("2026-01-01T00:00:00"), 60000);
   assertEquals(utcOffsetZero.msToNext("2026-03-08T01:59:59Z"), 3601000);
+});
+
+test("An ISO string should keep its time when the host timezone skips it (DST gap)", function () {
+  // The first two strings are in the spring forward gap of a host timezone CI runs in
+  // (America/New_York, Australia/Adelaide), the third in the gap of most European timezones.
+  // All three exist in the job timezone
+  for (const str of ["2025-03-09T02:30:00", "2025-10-05T02:30:00", "2025-03-30T02:30:00"]) {
+    const utc = new Date(str + "Z");
+    const tokyo = new Date(utc.getTime() - 9 * 3600000);
+
+    assertEquals(
+      new Cron(str, { timezone: "Asia/Tokyo" }).getOnce()?.toISOString(),
+      tokyo.toISOString(),
+    );
+    assertEquals(new Cron(str, { utcOffset: 0 }).getOnce()?.toISOString(), utc.toISOString());
+    assertEquals(new Cron("0 30 2 * * *", { timezone: "Etc/UTC" }).match(str), true);
+    assertEquals(
+      new Cron("0 * * * * *", { timezone: "Etc/UTC" }).nextRun(str)?.toISOString(),
+      new Date(utc.getTime() + 60000).toISOString(),
+    );
+  }
+});
+
+test("A space or a lowercase t between date and time should keep the time in a host DST gap", function () {
+  // 02:30 on 2026-03-08 is in the spring forward gap of America/New_York, 02:30 on 2026-10-04
+  // in the gap of Australia/Adelaide. Both exist in Asia/Tokyo
+  for (const day of ["2026-03-08", "2026-10-04"]) {
+    const expected = new Date(Date.parse(day + "T02:30:00Z") - 9 * 3600000 + 30 * 60000);
+    for (const str of [day + " 02:30:00", day + "t02:30:00", day + "T02:30:00"]) {
+      assertEquals(
+        new Cron("0 * * * *", { timezone: "Asia/Tokyo" }).nextRun(str)?.toISOString(),
+        expected.toISOString(),
+      );
+    }
+  }
+});
+
+test("An ISO string ending in a lowercase z should be read as UTC, like Z", function () {
+  // RFC 3339 allows a lowercase z, and Date.parse reads it as UTC. Two zones and two offsets,
+  // so the test fails on any host timezone if the string is read as local time
+  for (
+    const options of [
+      { timezone: "Asia/Tokyo" },
+      { timezone: "America/New_York" },
+      { utcOffset: 540 },
+      { utcOffset: -300 },
+    ]
+  ) {
+    for (const str of ["2026-01-01T10:00:00z", "2026-01-01T10:00:00Z"]) {
+      assertEquals(new Cron(str, options).getOnce()?.toISOString(), "2026-01-01T10:00:00.000Z");
+      assertEquals(
+        new Cron("0 0 * * * *", { paused: true, ...options }).nextRun(str)?.toISOString(),
+        "2026-01-01T11:00:00.000Z",
+      );
+    }
+  }
+});
+
+test("A date string without a time should be read as 00:00:00, whatever the host timezone", function () {
+  const startAt = "2016-12-01";
+  const ref = new Date("2016-11-01T00:00:00Z");
+  const inZone = new Cron("0 0 * * * *", { timezone: "Europe/Stockholm", startAt });
+  const inOffset = new Cron("0 0 * * * *", { utcOffset: 120, startAt });
+  const local = new Cron("0 0 * * * *", { startAt });
+
+  // In the job timezone when there is one
+  assertEquals(inZone.nextRun(ref)?.toISOString(), "2016-11-30T23:00:00.000Z");
+  assertEquals(inOffset.nextRun(ref)?.toISOString(), "2016-11-30T22:00:00.000Z");
+  // In local time when there is none
+  assertEquals(local.nextRun(new Date(2016, 10, 1))?.getTime(), new Date(2016, 11, 1).getTime());
 });

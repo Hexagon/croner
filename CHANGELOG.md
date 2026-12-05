@@ -5,6 +5,66 @@ All notable changes to Croner will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [11.1.0] - 2026-12-06
+
+### Added
+
+- `job.describe()` describes the pattern in words, as `describe()` in croner-rust, e.g.
+  `"At 12:00, on Monday, Tuesday, Wednesday, Thursday, and Friday."` for `0 12 * * MON-FRI`.
+  English is the default, `swedish` is included, and a language of your own (type
+  `CronDescribeLanguage`) can be passed, or one spread to change parts of it, such as `timeOfDay`
+  for a 12-hour clock. Returns `undefined` for date-based jobs.
+- `LW` can be an item in a day-of-month list, as in croner-rust, so `0 0 L,LW * *` runs on the last day
+  and the last weekday of the month, and `0 0 1W,15W,LW * *` on the weekdays nearest the 1st and
+  the 15th and the last weekday. `L` and `LW` still have to be values of their own, so `5L` and
+  `LW-5` throw. Since 11.0.1, `LW` in a list threw an error (#473).
+
+### Changed
+
+- Reusing a named options object for a second job now throws that the name is taken. Before, the
+  second job was created without a name.
+- `job.options` is a copy now, so changing the object passed to `new Cron()` after the job is
+  created (for example `context`, `catch` or `protect`) no longer affects the job.
+- The README and docs say that a fixed-time job in a DST gap that ends at midnight (e.g.
+  America/Nuuk on 30 March 2024) does not run that day, as no valid time is left on it (#466).
+
+### Fixed
+
+- With `alternativeWeekdays: true`, day-of-week ranges that end before they start threw, so
+  `SAT-SUN`, `MON-SUN` and `FRI-MON` could not be used. As in Quartz and croner-rust, they wrap
+  around the week now: `SAT-SUN` (`7-1`) is Saturday and Sunday, `MON-SUN` is every day, `FRI-MON`
+  is Friday to Monday and `FRI-TUE/2` is Friday, Sunday and Tuesday. Standard mode is unchanged:
+  `SUN` at the end of a range is 7, and a numeric range like `5-1` still throws (#472).
+- With `alternativeWeekdays: true`, day-of-week `8` was read as Sunday, so `0 0 * * 8` ran on
+  Sundays and `0 0 * * 1-8` was accepted. Quartz weekdays are 1-7, and `8` throws now, as `0`
+  already did. Standard mode, where `7` is Sunday, is not affected.
+- `SUN-SUN` was read as `0-7`, so `0 0 * * SUN-SUN` ran every day. It is Sunday only now, the same
+  as `0-0` and `7-7`. Ranges that end in `SUN`, such as `SAT-SUN`, are not affected.
+- A new job changed the options object passed to it: it removed `name`, added the defaults and
+  replaced `startAt` and `stopAt` with CronDates. Frozen options threw a TypeError, and a second
+  job created with the same object could be scheduled differently, as a one-off date in the same
+  second as a `startAt` with milliseconds was dropped. The job now works on a copy, see Changed.
+- A day field whose first list item is `*` (or `?`) counts as unrestricted, as in OCPS 1.0
+  revision 3, section 6.1. `0 12 *,1 * MON` ran every day and runs on Mondays only now, and
+  `0 12 1 * *,MON` runs on the 1st only. A `*` later in the list leaves the field restricted, so
+  `0 12 1,* * MON` still runs every day. `0 12 L,* * MON` ran on Mondays only and now runs every
+  day, the same as `1,*` (#477).
+- With `timezone` or `utcOffset` set, an ISO 8601 string without an offset, such as
+  `2025-03-09T02:30:00`, was moved past the gap when that time was in a DST gap of the system
+  timezone (here America/New_York), even if it exists in the job timezone. This affected one-off
+  jobs, `startAt`, `stopAt`, `match()` and references passed to `nextRun()` and `previousRuns()`.
+  The same holds with a space or a lowercase `t` between the date and the time (#478).
+- A date string without a time, such as `startAt: "2016-12-01"`, is now read as 00:00:00 in the
+  job timezone, or in local time when no `timezone` or `utcOffset` is set. It was read as
+  midnight UTC and then shifted by the UTC offset of the system timezone, so the result depended
+  on the host (#478).
+- With `interval` and a `startAt` in the past, the next match was skipped when it was more than one
+  interval after the last run but still ahead, e.g. `0 0 0 * * *` with `interval: 3600` and a
+  `startAt` two hours ago ran tomorrow at midnight instead of tonight.
+- With `timezone` or `utcOffset` set, an ISO string ending in a lowercase `z` (allowed by RFC 3339)
+  was read as local time in the job timezone instead of UTC, e.g. `2026-01-01T10:00:00z` with
+  `timezone: "Asia/Tokyo"` ran at 01:00 UTC on a UTC host instead of 10:00 UTC.
+
 ## [11.0.1] - 2026-11-14
 
 ### Added

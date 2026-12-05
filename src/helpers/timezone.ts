@@ -48,9 +48,10 @@ function timePointsMatch(tp1: TimePoint, tp2: TimePoint): boolean {
  * @param dtStr - an ISO 8601 format date and time string
  */
 export function hasUtcDesignator(dtStr: string): boolean {
-  // Z-flag included, or + or - included after character 9 (20200101 or 2020-01-0)
+  // Z-flag (or z, as RFC 3339 allows) included, or + or - included after character 9 (20200101
+  // or 2020-01-0)
   const stringEnd = dtStr.substring(9);
-  return stringEnd.includes("Z") || stringEnd.includes("+") || stringEnd.includes("-");
+  return /z/i.test(stringEnd) || stringEnd.includes("+") || stringEnd.includes("-");
 }
 
 /**
@@ -85,6 +86,26 @@ function parseISOLocal(dtStr: string, tz?: string): { tp: TimePoint; ms: number 
         "Etc/UTC",
       ),
       ms: pd.getUTCMilliseconds(),
+    };
+  }
+
+  // Date.parse reads a local time in the system timezone, which moves a time that is in a DST
+  // gap there, and reads a date without a time as UTC. In the standard format, read the date and
+  // time as UTC instead, to keep the wall clock time. A date without a time means 00:00:00.
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[Tt ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?))?$/.exec(dtStr);
+  const wall = m ? new Date(Date.parse(`${m[1]}T${m[2] ?? "00:00:00"}Z`)) : undefined;
+  if (wall && !isNaN(wall.getTime())) {
+    return {
+      tp: createTimePoint(
+        wall.getUTCFullYear(),
+        wall.getUTCMonth() + 1,
+        wall.getUTCDate(),
+        wall.getUTCHours(),
+        wall.getUTCMinutes(),
+        wall.getUTCSeconds(),
+        tz,
+      ),
+      ms: wall.getUTCMilliseconds(),
     };
   } else {
     return {
