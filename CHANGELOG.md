@@ -5,18 +5,7 @@ All notable changes to Croner will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-### Fixed
-
-- With `interval` and a `startAt` in the past, the next match was skipped when it was more than one
-  interval after the last run but still ahead, e.g. `0 0 0 * * *` with `interval: 3600` and a
-  `startAt` two hours ago ran tomorrow at midnight instead of tonight.
-- With `timezone` or `utcOffset` set, an ISO string ending in a lowercase `z` (allowed by RFC 3339)
-  was read as local time in the job timezone instead of UTC, e.g. `2026-01-01T10:00:00z` with
-  `timezone: "Asia/Tokyo"` ran at 01:00 UTC on a UTC host instead of 10:00 UTC.
-
-## [11.1.0] - 2026-12-03
+## [11.1.0] - 2026-12-06
 
 ### Added
 
@@ -69,6 +58,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   job timezone, or in local time when no `timezone` or `utcOffset` is set. It was read as
   midnight UTC and then shifted by the UTC offset of the system timezone, so the result depended
   on the host (#478).
+- With `interval` and a `startAt` in the past, the next match was skipped when it was more than one
+  interval after the last run but still ahead, e.g. `0 0 0 * * *` with `interval: 3600` and a
+  `startAt` two hours ago ran tomorrow at midnight instead of tonight.
+- With `timezone` or `utcOffset` set, an ISO string ending in a lowercase `z` (allowed by RFC 3339)
+  was read as local time in the job timezone instead of UTC, e.g. `2026-01-01T10:00:00z` with
+  `timezone: "Asia/Tokyo"` ran at 01:00 UTC on a UTC host instead of 10:00 UTC.
 
 ## [11.0.1] - 2026-11-14
 
