@@ -562,6 +562,27 @@ test("A space or a lowercase t between date and time should keep the time in a h
   }
 });
 
+test("An ISO string ending in a lowercase z should be read as UTC, like Z", function () {
+  // RFC 3339 allows a lowercase z, and Date.parse reads it as UTC. Two zones and two offsets,
+  // so the test fails on any host timezone if the string is read as local time
+  for (
+    const options of [
+      { timezone: "Asia/Tokyo" },
+      { timezone: "America/New_York" },
+      { utcOffset: 540 },
+      { utcOffset: -300 },
+    ]
+  ) {
+    for (const str of ["2026-01-01T10:00:00z", "2026-01-01T10:00:00Z"]) {
+      assertEquals(new Cron(str, options).getOnce()?.toISOString(), "2026-01-01T10:00:00.000Z");
+      assertEquals(
+        new Cron("0 0 * * * *", { paused: true, ...options }).nextRun(str)?.toISOString(),
+        "2026-01-01T11:00:00.000Z",
+      );
+    }
+  }
+});
+
 test("A date string without a time should be read as 00:00:00, whatever the host timezone", function () {
   const startAt = "2016-12-01";
   const ref = new Date("2016-11-01T00:00:00Z");
