@@ -584,7 +584,12 @@ class Cron<T = undefined> {
     const target = this._nextTarget(previousRun, currentTime);
 
     // isNaN added to prevent infinite loop
-    if (waitMs === null || isNaN(waitMs) || target === null) return this;
+    if (waitMs === null || isNaN(waitMs) || target === null) {
+      if (this.fn !== undefined) {
+        this.stop();
+      }
+      return this;
+    }
 
     // setTimeout cant handle more than Math.pow(2, 32 - 1) - 1 ms
     if (waitMs > maxDelay) {
