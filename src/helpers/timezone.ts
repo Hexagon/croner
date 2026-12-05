@@ -48,9 +48,10 @@ function timePointsMatch(tp1: TimePoint, tp2: TimePoint): boolean {
  * @param dtStr - an ISO 8601 format date and time string
  */
 export function hasUtcDesignator(dtStr: string): boolean {
-  // Z-flag included, or + or - included after character 9 (20200101 or 2020-01-0)
+  // Z-flag (or z, as RFC 3339 allows) included, or + or - included after character 9 (20200101
+  // or 2020-01-0)
   const stringEnd = dtStr.substring(9);
-  return stringEnd.includes("Z") || stringEnd.includes("+") || stringEnd.includes("-");
+  return /z/i.test(stringEnd) || stringEnd.includes("+") || stringEnd.includes("-");
 }
 
 /**
