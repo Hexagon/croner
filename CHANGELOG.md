@@ -5,6 +5,14 @@ All notable changes to Croner will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Removed
+
+- The Lume documentation site in `docs/` and its GitHub Pages workflow. The site at
+  [croner.56k.guru](https://croner.56k.guru) is now built from
+  [Hexagon/croner-site](https://github.com/Hexagon/croner-site).
+
 ## [11.1.0] - 2026-12-06
 
 ### Added
