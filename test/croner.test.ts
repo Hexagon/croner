@@ -1263,6 +1263,43 @@ test("A one-off job has no next run after an explicit reference at or after it",
   assertEquals(allowPast.nextRuns(2, new Date("2026-07-01T00:00:00Z")), []);
 });
 
+test("isBusy() stays true until all overlapping runs have finished", async function () {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => release = resolve);
+  let calls = 0;
+  const job = new Cron("* * * * *", { paused: true }, async () => {
+    if (++calls === 1) await held;
+  });
+  const first = job.trigger();
+  await job.trigger();
+  const busyWhileFirstRuns = job.isBusy();
+  release();
+  await first;
+  job.stop();
+  assertEquals(busyWhileFirstRuns, true);
+  assertEquals(job.isBusy(), false);
+});
+
+test(
+  "Overrun protection still blocks a scheduled run after a shorter overlapping run ends",
+  async function () {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => release = resolve);
+    let calls = 0;
+    const job = new Cron("* * * * * *", { protect: true }, async () => {
+      if (++calls === 1) await held;
+    });
+    const first = job.trigger();
+    await job.trigger();
+    await sleep(1500);
+    job.stop();
+    release();
+    await first;
+    assertEquals(calls, 2);
+  },
+  { timeout: 5000 },
+);
+
 test("previousRun() is the start of a manually triggered run", async function () {
   const job = new Cron("* * * * *", { paused: true }, async () => {
     await sleep(300);
