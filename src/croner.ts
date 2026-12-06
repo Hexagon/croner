@@ -131,6 +131,10 @@ class Cron<T = undefined> {
    */
   private _startAtRoundingMs = 0;
   /**
+   * The last run before now that _calculatePreviousRun found for startAt and interval
+   */
+  private _lastIntervalRun: { startAtMs: number; run: CronDate<T> } | undefined;
+  /**
    * Internal helper to get the timezone or UTC offset for date operations.
    * Reduces duplication of `this.options.timezone || this.options.utcOffset` throughout the codebase.
    *
@@ -956,14 +960,22 @@ class Cron<T = undefined> {
     const nowMs = new CronDate<T>(now, this.getTz()).getTime();
     if (startAt.getTime() > nowMs) return undefined;
 
+    // The runs since startAt are the same on every call, so continue from the last one found
+    // instead of walking all of them again. Start over if it is after now, as when the clock
+    // went back or an iterator searches from an earlier time
+    const found = this._lastIntervalRun;
+    let previous = found && found.startAtMs === startAt.getTime() && found.run.getTime() <= nowMs
+      ? found.run
+      : startAt;
+
     const intervalMs = this.options.interval! * 1000;
-    let previous = startAt;
     while (previous.getTime() + intervalMs <= nowMs) {
       const next = this._findOccurrence(previous, previous.getTime(), 1, true);
       // A run after now has not happened yet, it is the next run
       if (next === null || next.getTime() > nowMs) break;
       previous = next;
     }
+    this._lastIntervalRun = { startAtMs: startAt.getTime(), run: previous };
     return previous;
   }
 }
