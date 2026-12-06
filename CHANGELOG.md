@@ -13,6 +13,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   [croner.56k.guru](https://croner.56k.guru) is now built from
   [Hexagon/croner-site](https://github.com/Hexagon/croner-site).
 
+### Fixed
+
+- `isBusy()` returned `false` as soon as one of two overlapping runs finished, while the other
+  was still running. Runs overlap when `protect` is off, or when `trigger()` is called during a run.
+  With `protect: true`, a scheduled run then started while the longer run was still going. The job
+  now counts its running runs.
+- With `interval` and a `startAt` in the past, every search for the next run without a reference,
+  such as `nextRun()`, `msToNext()` and each trigger, walked all runs since `startAt` again. The
+  time grew as the job ran: a job with `* * * * * *`, `interval: 2` and a `startAt` 30 days ago
+  blocked the event loop for seconds on every run. The search now continues from the last run it
+  found, so only the first one walks all runs since `startAt`.
+
 ## [11.1.0] - 2026-12-06
 
 ### Added

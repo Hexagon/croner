@@ -76,7 +76,11 @@ const scheduledJobs: Cron<any>[] = [];
  */
 type CronState<T = undefined> = {
   kill: boolean;
-  blocking: boolean;
+  /**
+   * Number of runs that have started and not finished yet. Runs overlap when protect is off,
+   * or when trigger() is called during a run.
+   */
+  running: number;
   /**
    * Start time of previous trigger, updated after each trigger
    *
@@ -130,6 +134,10 @@ class Cron<T = undefined> {
    * exact instant, so it is compared with startAt as given.
    */
   private _startAtRoundingMs = 0;
+  /**
+   * The last run before now that _calculatePreviousRun found for startAt and interval
+   */
+  private _lastIntervalRun: { startAtMs: number; run: CronDate<T> } | undefined;
   /**
    * Internal helper to get the timezone or UTC offset for date operations.
    * Reduces duplication of `this.options.timezone || this.options.utcOffset` throughout the codebase.
@@ -257,7 +265,7 @@ class Cron<T = undefined> {
 
     this._states = {
       kill: false,
-      blocking: false,
+      running: 0,
       previousRun: void 0,
       currentRun: void 0,
       once: void 0,
@@ -472,7 +480,7 @@ class Cron<T = undefined> {
    * @returns Running or not
    */
   public isBusy(): boolean {
-    return this._states.blocking;
+    return this._states.running > 0;
   }
 
   /**
@@ -615,7 +623,7 @@ class Cron<T = undefined> {
    * Internal function to trigger a run, used by both scheduled and manual trigger
    */
   private async _trigger(initiationDate: Date = new Date()) {
-    this._states.blocking = true;
+    this._states.running++;
 
     this._states.currentRun = new CronDate<T>(
       initiationDate,
@@ -651,7 +659,7 @@ class Cron<T = undefined> {
         this.getTz(),
       );
 
-      this._states.blocking = false;
+      this._states.running--;
     }
   }
 
@@ -677,7 +685,7 @@ class Cron<T = undefined> {
   private _checkTrigger(target: Date) {
     const now = new Date(),
       shouldRun = !this._states.paused && now.getTime() >= target.getTime(),
-      isBlocked = this._states.blocking && this.options.protect;
+      isBlocked = this._states.running > 0 && this.options.protect;
 
     if (shouldRun && !isBlocked) {
       if (this._states.maxRuns !== undefined) {
@@ -956,14 +964,22 @@ class Cron<T = undefined> {
     const nowMs = new CronDate<T>(now, this.getTz()).getTime();
     if (startAt.getTime() > nowMs) return undefined;
 
+    // The runs since startAt are the same on every call, so continue from the last one found
+    // instead of walking all of them again. Start over if it is after now, as when the clock
+    // went back or an iterator searches from an earlier time
+    const found = this._lastIntervalRun;
+    let previous = found && found.startAtMs === startAt.getTime() && found.run.getTime() <= nowMs
+      ? found.run
+      : startAt;
+
     const intervalMs = this.options.interval! * 1000;
-    let previous = startAt;
     while (previous.getTime() + intervalMs <= nowMs) {
       const next = this._findOccurrence(previous, previous.getTime(), 1, true);
       // A run after now has not happened yet, it is the next run
       if (next === null || next.getTime() > nowMs) break;
       previous = next;
     }
+    this._lastIntervalRun = { startAtMs: startAt.getTime(), run: previous };
     return previous;
   }
 }

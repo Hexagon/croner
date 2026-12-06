@@ -242,6 +242,53 @@ test("Valid interval starting in the past should not skip a run that is still ah
   assertEquals(nextRun, new Cron(pattern, { timezone: "UTC" }).nextRun());
 });
 
+test("Valid interval starting in the past should continue from the last run found", function () {
+  const RealDate = Date;
+  let now = RealDate.parse("2026-03-07T12:00:00.500Z");
+  globalThis.Date = new Proxy(RealDate, {
+    construct(target, args, newTarget) {
+      return Reflect.construct(target, args.length === 0 ? [now] : args, newTarget);
+    },
+    get(target, property, receiver) {
+      return property === "now" ? () => now : Reflect.get(target, property, receiver);
+    },
+  }) as DateConstructor;
+
+  try {
+    const pattern = "*/5 * * * * *";
+    const options = {
+      timezone: "America/New_York",
+      interval: 7 * 60 + 1,
+      startAt: "2026-03-01T00:00:03",
+    };
+    const job = new Cron(pattern, options);
+    const internal = job as unknown as { _findOccurrence: (...args: unknown[]) => unknown };
+    const find = internal._findOccurrence.bind(job);
+    let searches = 0;
+    internal._findOccurrence = (...args: unknown[]) => {
+      searches++;
+      return find(...args);
+    };
+
+    // Forward, a few seconds, across the DST change on March 8, and back (the clock stepped back)
+    for (const step of [0, 3_000, 90 * 60_000, 24 * 3_600_000, -36 * 3_600_000, 48 * 3_600_000]) {
+      now += step;
+      assertEquals(
+        job.nextRun(),
+        new Cron(pattern, options).nextRun(),
+        new RealDate(now).toISOString(),
+      );
+    }
+
+    // Once the runs since startAt are known, a call does not walk them again
+    searches = 0;
+    job.nextRun();
+    assertEquals(searches <= 2, true, `${searches} searches`);
+  } finally {
+    globalThis.Date = RealDate;
+  }
+});
+
 for (const pattern of ["0 0 0 1 1 * 2020", "0 0 0 29 2 * 2021"]) {
   test(`Exhausted interval with startAt should return no runs: ${pattern}`, function () {
     const scheduler = new Cron(pattern, {
