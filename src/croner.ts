@@ -76,7 +76,11 @@ const scheduledJobs: Cron<any>[] = [];
  */
 type CronState<T = undefined> = {
   kill: boolean;
-  blocking: boolean;
+  /**
+   * Number of runs that have started and not finished yet. Runs overlap when protect is off,
+   * or when trigger() is called during a run.
+   */
+  running: number;
   /**
    * Start time of previous trigger, updated after each trigger
    *
@@ -257,7 +261,7 @@ class Cron<T = undefined> {
 
     this._states = {
       kill: false,
-      blocking: false,
+      running: 0,
       previousRun: void 0,
       currentRun: void 0,
       once: void 0,
@@ -472,7 +476,7 @@ class Cron<T = undefined> {
    * @returns Running or not
    */
   public isBusy(): boolean {
-    return this._states.blocking;
+    return this._states.running > 0;
   }
 
   /**
@@ -615,7 +619,7 @@ class Cron<T = undefined> {
    * Internal function to trigger a run, used by both scheduled and manual trigger
    */
   private async _trigger(initiationDate: Date = new Date()) {
-    this._states.blocking = true;
+    this._states.running++;
 
     this._states.currentRun = new CronDate<T>(
       initiationDate,
@@ -651,7 +655,7 @@ class Cron<T = undefined> {
         this.getTz(),
       );
 
-      this._states.blocking = false;
+      this._states.running--;
     }
   }
 
@@ -677,7 +681,7 @@ class Cron<T = undefined> {
   private _checkTrigger(target: Date) {
     const now = new Date(),
       shouldRun = !this._states.paused && now.getTime() >= target.getTime(),
-      isBlocked = this._states.blocking && this.options.protect;
+      isBlocked = this._states.running > 0 && this.options.protect;
 
     if (shouldRun && !isBlocked) {
       if (this._states.maxRuns !== undefined) {

@@ -13,6 +13,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   [croner.56k.guru](https://croner.56k.guru) is now built from
   [Hexagon/croner-site](https://github.com/Hexagon/croner-site).
 
+### Fixed
+
+- `isBusy()` returned `false` as soon as one of two overlapping runs finished, while the other
+  was still running. Runs overlap when `protect` is off, or when `trigger()` is called during a run.
+  With `protect: true`, a scheduled run then started while the longer run was still going. The job
+  now counts its running runs.
+
 ## [11.1.0] - 2026-12-06
 
 ### Added
