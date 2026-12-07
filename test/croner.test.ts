@@ -1424,3 +1424,28 @@ test("msToNext() should keep the milliseconds of a string reference", function (
     assertEquals(everySecond.msToNext("2025-01-02T00:00:05.500Z"), 500);
   }
 });
+
+test("completed jobs mark isStopped() and leave scheduledJobs", async function () {
+  const suffix = Date.now().toString();
+  const onceName = "CompletedOnce" + suffix;
+  const maxName = "CompletedMax" + suffix;
+  const untilName = "CompletedUntil" + suffix;
+  const stopAt = new Date(Date.now() + 1100);
+
+  const once = new Cron(new Date(Date.now() + 100), { name: onceName }, () => {});
+  const max = new Cron("* * * * * *", { name: maxName, maxRuns: 1 }, () => {});
+  const until = new Cron("* * * * * *", { name: untilName, stopAt }, () => {});
+
+  await sleep(1600);
+
+  for (const job of [once, max, until]) {
+    assertEquals(job.isRunning(), false);
+    assertEquals(job.isStopped(), true);
+    assertEquals(job.nextRun(), null);
+    assertEquals(scheduledJobs.includes(job), false);
+  }
+
+  const reused = new Cron("* * * * *", { name: onceName, paused: true });
+  assertEquals(scheduledJobs.includes(reused), true);
+  reused.stop();
+});

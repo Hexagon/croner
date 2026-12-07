@@ -7,6 +7,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Completed jobs (one-off jobs after firing, jobs whose `maxRuns` are exhausted, or jobs past
+  `stopAt`) are now automatically stopped and removed from `scheduledJobs`. `isStopped()` already
+  returns `true` during the final run, and a one-off job created with a past date is stopped on
+  creation (#485).
+
 ### Removed
 
 - The Lume documentation site in `docs/` and its GitHub Pages workflow. The site at

@@ -121,7 +121,7 @@ job.previousRun( ); 		// Get a Date object showing when the previous job was sta
 job.match( date ); 		// Check if a Date object or date string matches the cron pattern (true or false).
 
 job.isRunning(); 	// Indicates if the job is scheduled and not paused or killed (true or false).
-job.isStopped(); 	// Indicates if the job is permanently stopped using `stop()` (true or false).
+job.isStopped(); 	// Indicates if the job is permanently stopped (true or false).
 job.isBusy(); 		// Indicates if the job is currently busy doing work (true or false).
 
 job.getPattern(); 	// Returns the original pattern string
@@ -149,7 +149,7 @@ job.name 			// Optional job name, populated if a name were passed to options
 
 | Key          | Default value  | Data type      | Remarks                               |
 |--------------|----------------|----------------|---------------------------------------|
-| name         | undefined      | String         | If you specify a name for the job, Croner will keep a reference to the job in the exported array `scheduledJobs`. The reference will be removed on `.stop()`. |
+| name         | undefined      | String         | If you specify a name for the job, Croner will keep a reference to the job in the exported array `scheduledJobs`. The reference will be removed when the job stops or completes. |
 | maxRuns      | Infinite       | Number         |                                       |
 | catch	       | false          | Boolean\|Function        | Catch unhandled errors in triggered function. Passing `true` will silently ignore errors. Passing a callback function will trigger this callback on error. |
 | timezone     | undefined      | String         | Timezone in Europe/Stockholm format   |
