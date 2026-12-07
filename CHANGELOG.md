@@ -24,6 +24,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   time grew as the job ran: a job with `* * * * * *`, `interval: 2` and a `startAt` 30 days ago
   blocked the event loop for seconds on every run. The search now continues from the last run it
   found, so only the first one walks all runs since `startAt`.
+- Validation of stepped ranges (`start-end/step`) is now stricter: the upper bound is always
+  validated against the field's allowed range, even when `start + step > end` skips past it.
+  Patterns that were silently accepted before (such as `50-99/55 * * * *`, `0 20-35/20 * * *`,
+  `0 0 * * 7-8/2` with `alternativeWeekdays: true`, or `0 0 0 1 1 * 9999-10005/10`) now throw a
+  `RangeError`. Valid Sunday `7` in standard mode (`5-7/3`) and wrapped `alternativeWeekdays`
+  ranges (`SAT-SUN/2`) are unchanged.
 
 ## [11.1.0] - 2026-12-06
 

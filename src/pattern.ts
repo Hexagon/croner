@@ -419,19 +419,14 @@ class CronPattern {
   }
 
   /**
-   * Set a specific value for a specific part of the CronPattern.
+   * Validate and normalize an index for a specific part of the CronPattern.
    *
    * @param part The specific part of the CronPattern, e.g., "second", "minute", etc.
-   * @param index The index to modify.
-   * @param value The value to set, typically 0 or 1, in case of "nth weekday" it will be the weekday number used for further processing
+   * @param index The index to validate.
+   * @returns The normalized index (dayOfWeek 7 -> 0 when not using alternativeWeekdays).
    */
-  private setPart(part: CronPatternPart, index: number, value: number | string) {
-    // Ensure the part exists in our CronPattern.
-    if (!Object.prototype.hasOwnProperty.call(this, part)) {
-      throw new TypeError("CronPattern: Invalid part specified: " + part);
-    }
-
-    //  Special handling for dayOfWeek
+  private validatePartIndex(part: CronPatternPart, index: number): number {
+    // Special handling for dayOfWeek
     if (part === "dayOfWeek") {
       // SUN can both be 7 and 0, normalize to 0 here. Not in Quartz mode, where 7 is SAT and
       // index 7 comes from an 8.
@@ -439,8 +434,7 @@ class CronPattern {
       if (index < 0 || index > 6) {
         throw new RangeError("CronPattern: Invalid value for dayOfWeek: " + index);
       }
-      this.setNthWeekdayOfMonth(index, value);
-      return;
+      return index;
     }
 
     // Validate the value for the specified part.
@@ -469,8 +463,30 @@ class CronPattern {
       }
     }
 
+    return index;
+  }
+
+  /**
+   * Set a specific value for a specific part of the CronPattern.
+   *
+   * @param part The specific part of the CronPattern, e.g., "second", "minute", etc.
+   * @param index The index to modify.
+   * @param value The value to set, typically 0 or 1, in case of "nth weekday" it will be the weekday number used for further processing
+   */
+  private setPart(part: CronPatternPart, index: number, value: number | string) {
+    // Ensure the part exists in our CronPattern.
+    if (!Object.prototype.hasOwnProperty.call(this, part)) {
+      throw new TypeError("CronPattern: Invalid part specified: " + part);
+    }
+
+    const normalizedIndex = this.validatePartIndex(part, index);
+    if (part === "dayOfWeek") {
+      this.setNthWeekdayOfMonth(normalizedIndex, value);
+      return;
+    }
+
     // Set the value for the specific part and index.
-    this[part][index] = value as number;
+    this[part][normalizedIndex] = value as number;
   }
 
   /**
@@ -593,6 +609,8 @@ class CronPattern {
 
     const end = this.rangeEnd(lower, upper, type);
     this.validateRange(lower, end, steps, type, conf);
+    this.validatePartIndex(type, lower);
+    this.validatePartIndex(type, upper);
 
     for (let i = lower; i <= end; i += steps) {
       this.setPart(type, end > upper ? i % 7 : i, result[1] || defaultValue);

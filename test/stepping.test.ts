@@ -76,6 +76,34 @@ test("Range with stepping with illegal upper range should throw", function () {
   });
 });
 
+test("Range with stepping whose step skips past illegal upper bound should throw", function () {
+  const patterns = [
+    "50-99/55 * * * *",
+    "1-60/60 * * * *",
+    "50-99/55 * * * * *",
+    "0 20-35/20 * * *",
+    "0 1-24/24 * * *",
+    "0 0 25-40/20 * *",
+    "0 0 2-32/31 * *",
+    "0 0 1 10-15/10 *",
+    "0 0 1 2-13/12 *",
+    "0 0 * * 5-9/5",
+    "0 0 0 1 1 * 9999-10005/10",
+  ];
+  for (const pattern of patterns) {
+    assertThrows(() => new Cron(pattern), RangeError);
+  }
+  assertThrows(() => new Cron("0 0 * * 7-8/2", { alternativeWeekdays: true }), RangeError);
+});
+
+test("Range with stepping keeps valid Sunday 7 and wrapped weekday bounds", function () {
+  const std = new Cron("0 0 * * 5-7/3", { timezone: "UTC" });
+  assertEquals(std.nextRun("2025-01-01T00:00:00Z")?.toISOString(), "2025-01-03T00:00:00.000Z");
+
+  const alt = new Cron("0 0 * * SAT-SUN/2", { alternativeWeekdays: true, timezone: "UTC" });
+  assertEquals(alt.nextRun("2025-01-01T00:00:00Z")?.toISOString(), "2025-01-04T00:00:00.000Z");
+});
+
 test("Range with stepping with illegal range should throw", function () {
   assertThrows(() => {
     let scheduler = new Cron("* 50-40/5 * * * *");
