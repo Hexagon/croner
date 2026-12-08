@@ -513,6 +513,16 @@ class Cron<T = undefined> {
   }
 
   /**
+   * Clear any pending timer without changing job state
+   */
+  private _clearTimeout(): void {
+    if (this._states.currentTimeout !== undefined) {
+      clearTimeout(this._states.currentTimeout as number);
+      this._states.currentTimeout = undefined;
+    }
+  }
+
+  /**
    * Stop execution
    *
    * Running this will forcefully stop the job, and prevent furter exection. `.resume()` will not work after stopping.
@@ -525,9 +535,7 @@ class Cron<T = undefined> {
     this._states.kill = true;
 
     // Stop any waiting timer
-    if (this._states.currentTimeout) {
-      clearTimeout(this._states.currentTimeout as number);
-    }
+    this._clearTimeout();
 
     // Remove job from the scheduledJobs array to free up the name, and allow the job to be
     // garbage collected
@@ -579,6 +587,9 @@ class Cron<T = undefined> {
     } else if (func) {
       this.fn = func;
     }
+
+    // Cancel any existing timer before arming a new one
+    this._clearTimeout();
 
     // Get actual ms to next run, bail out early if any of them is null (no next run)
     const currentTime = now ?? new Date();
@@ -688,6 +699,11 @@ class Cron<T = undefined> {
    * then instantly triggers the scheduled function.
    */
   private _checkTrigger(target: Date) {
+    this._states.currentTimeout = undefined;
+    if (this._states.kill) {
+      return;
+    }
+
     const now = new Date(),
       shouldRun = !this._states.paused && now.getTime() >= target.getTime(),
       isBlocked = this._states.running > 0 && this.options.protect;

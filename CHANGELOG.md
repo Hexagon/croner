@@ -22,6 +22,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Calling `schedule()` on a job that already had a pending timer (such as re-calling `schedule()`,
+  calling `schedule(fn)` after `schedule()`, or calling `schedule()` inside the job callback)
+  overwrote the stored timer handle without clearing the previous timer, leaking an uncancelable
+  timer that could double-fire callbacks, exceed `maxRuns`, and still run after `stop()`.
+  `_schedule()` now clears any existing pending timer before arming a new one, and `_checkTrigger()`
+  returns immediately if the job has been stopped.
 - `isBusy()` returned `false` as soon as one of two overlapping runs finished, while the other
   was still running. Runs overlap when `protect` is off, or when `trigger()` is called during a run.
   With `protect: true`, a scheduled run then started while the longer run was still going. The job
