@@ -37,6 +37,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `0 0 * * 7-8/2` with `alternativeWeekdays: true`, or `0 0 0 1 1 * 9999-10005/10`) now throw a
   `RangeError`. Valid Sunday `7` in standard mode (`5-7/3`) and wrapped `alternativeWeekdays`
   ranges (`SAT-SUN/2`) are unchanged.
+- `describe()` said "(if it is also Monday and Friday)" when day-of-month and day-of-week are
+  combined with AND and the day-of-week names several days, as in `0 0 1 * +MON,FRI`. A day can
+  only be one of them, so it now says "(if it is also one of: Monday and Friday)".
 
 ## [11.1.0] - 2026-12-06
 

@@ -77,6 +77,18 @@ test("describe() - day-of-month and day-of-week", function () {
     describe("0 0 1 * FRI#L,MON#1", { domAndDow: true }),
     "At 00:00, on day 1 (if it is also one of: the last Friday of the month and the 1st Monday of the month).",
   );
+  assertEquals(
+    describe("0 0 1 * MON,FRI", { domAndDow: true }),
+    "At 00:00, on day 1 (if it is also one of: Monday and Friday).",
+  );
+  assertEquals(
+    describe("0 0 1 * +MON-FRI"),
+    "At 00:00, on day 1 (if it is also one of: Monday, Tuesday, Wednesday, Thursday, and Friday).",
+  );
+  assertEquals(
+    describe("0 0 1 * MON#2,FRI#2", { domAndDow: true }),
+    "At 00:00, on day 1 (if it is also one of: the 2nd Monday and Friday of the month).",
+  );
 });
 
 test("describe() - months and years", function () {
