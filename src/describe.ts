@@ -359,7 +359,14 @@ function describeDay(
       pattern.dayOfWeek.slice(0, 7).filter((v) => v).length > 1;
     return `${dom} ${several ? lang.ifAlsoOneOf(dow) : lang.ifAlso(dow)}`;
   }
-  return `${dom} ${lang.or} ${dow}`;
+  const domCount = pattern.day.filter(Boolean).length +
+    pattern.nearestWeekdays.filter(Boolean).length +
+    Number(pattern.lastDayOfMonth) + Number(pattern.lastWeekday);
+  const multipleDow = dowParts.length > 1 ||
+    pattern.dayOfWeek.slice(0, 7).filter(Boolean).length > 1;
+  return domCount > 1 || multipleDow
+    ? `${dom}, ${lang.and} ${lang.onPhrase(dow)}`
+    : `${dom} ${lang.or} ${dow}`;
 }
 
 function describeMonth(pattern: CronPattern, lang: CronDescribeLanguage): string {

@@ -65,6 +65,26 @@ test("describe() - days", function () {
 test("describe() - day-of-month and day-of-week", function () {
   assertEquals(describe("0 0 15 * FRI"), "At 00:00, on day 15 or Friday.");
   assertEquals(
+    describe("0 0 1,15 * FRI"),
+    "At 00:00, on day 1 and 15, and on Friday.",
+  );
+  assertEquals(
+    describe("0 0 1 * MON,FRI"),
+    "At 00:00, on day 1, and on Monday and Friday.",
+  );
+  assertEquals(
+    describe("0 0 1 * MON-FRI"),
+    "At 00:00, on day 1, and on Monday, Tuesday, Wednesday, Thursday, and Friday.",
+  );
+  assertEquals(
+    describe("0 0 1,15 MAR FRI#L,MON#1"),
+    "At 00:00, on day 1 and 15, and on the last Friday of the month and the 1st Monday of the month, in March.",
+  );
+  assertEquals(
+    describe("0 0 1 * MON,FRI", { domAndDow: true }),
+    "At 00:00, on day 1 (if it is also one of: Monday and Friday).",
+  );
+  assertEquals(
     describe("0 0 15 * FRI", { domAndDow: true }),
     "At 00:00, on day 15 (if it is also Friday).",
   );
@@ -125,6 +145,19 @@ test("describe() - swedish", function () {
     describe("0 12 * * 1-5", {}, swedish),
     "Klockan 12:00, på måndag, tisdag, onsdag, torsdag och fredag.",
   );
+  assertEquals(
+    describe("0 0 1 * MON,FRI", {}, swedish),
+    "Klockan 00:00, på dag 1, och på måndag och fredag.",
+  );
+  assertEquals(describe("0 0 15 * FRI", {}, swedish), "Klockan 00:00, på dag 15 eller fredag.");
+  assertEquals(
+    describe("0 0 1 * MON-FRI", {}, swedish),
+    "Klockan 00:00, på dag 1, och på måndag, tisdag, onsdag, torsdag och fredag.",
+  );
+  assertEquals(
+    describe("0 0 1 * MON,FRI", { domAndDow: true }, swedish),
+    "Klockan 00:00, på dag 1 (om det också är en av: måndag och fredag).",
+  );
 });
 
 test("describe() - custom language", function () {
@@ -137,6 +170,10 @@ test("describe() - custom language", function () {
   };
   assertEquals(describe("0 14 * * *", {}, twelveHour), "At 2:00 PM.");
   assertEquals(describe("30 0 0 * * *", {}, twelveHour), "At 12:00:30 AM.");
+  assertEquals(
+    describe("0 0 15 * FRI", {}, { ...english, or: "OR" }),
+    "At 00:00, on day 15 OR Friday.",
+  );
 });
 
 test("describe() - no grammatical errors", function () {

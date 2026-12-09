@@ -40,6 +40,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `describe()` said "(if it is also Monday and Friday)" when day-of-month and day-of-week are
   combined with AND and the day-of-week names several days, as in `0 0 1 * +MON,FRI`. A day can
   only be one of them, so it now says "(if it is also one of: Monday and Friday)".
+- `describe()` said "on day 1 or Monday and Friday" when day-of-month and day-of-week are
+  combined with OR (the default) and either field names several days, as in `0 0 1 * MON,FRI`.
+  It now says "on day 1, and on Monday and Friday". A single day and a single weekday still read
+  "on day 15 or Friday".
 
 ## [11.1.0] - 2026-12-06
 
