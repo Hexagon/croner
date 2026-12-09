@@ -724,11 +724,11 @@ class Cron<T = undefined> {
     let hasPreviousRun = !!(previousRun || this._states.currentRun);
 
     // If no previous run, and startAt and interval is set, calculate when the last run should have been
-    let startAtInFutureWithInterval = false;
     if (!previousRun && startAt && this.options.interval) {
       previousRun = this._calculatePreviousRun(startAt, now);
-      if (previousRun) hasPreviousRun = true;
-      startAtInFutureWithInterval = !previousRun;
+      // With startAt in the future there is none, and the first run is the first match from startAt
+      // on, not delayed by the interval
+      hasPreviousRun = !!previousRun;
     }
 
     // Search from the exact reference instant
@@ -738,9 +738,7 @@ class Cron<T = undefined> {
 
     // Previous run should never be before startAt
     if (startAt && referenceMs < startAt.getTime()) {
-      previousRun = startAtInFutureWithInterval
-        ? startAt
-        : new CronDate<T>(new Date(startAt.getTime() - 1000), this.getTz());
+      previousRun = new CronDate<T>(new Date(startAt.getTime() - 1000), this.getTz());
       referenceMs = previousRun.getTime();
     }
 
@@ -748,8 +746,7 @@ class Cron<T = undefined> {
     let nextRun: CronDate<T> | null = this._states.once ||
       new CronDate<T>(previousRun, this.getTz());
 
-    // if the startAt is in the future and the interval is set, then the prev is already set to the startAt, so there is no need to increment it
-    if (!startAtInFutureWithInterval && nextRun !== this._states.once) {
+    if (nextRun !== this._states.once) {
       nextRun = this._findOccurrence(previousRun, referenceMs, 1, hasPreviousRun);
     }
 

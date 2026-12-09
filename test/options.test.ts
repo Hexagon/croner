@@ -226,6 +226,26 @@ test("Valid interval starting in the future should give correct start date", fun
   assertEquals(nextRun?.getSeconds(), tomorrow.getSeconds());
 });
 
+test("Valid interval starting in the future should not run before the pattern matches", function () {
+  // startAt is at 10:30, the pattern runs at 12:00, so the first run is at 12:00 on that day
+  const startAt = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+  startAt.setUTCHours(10, 30, 0, 0);
+  const firstRun = new Date(startAt);
+  firstRun.setUTCHours(12, 0, 0, 0);
+  const secondRun = new Date(firstRun.getTime() + 24 * 60 * 60 * 1000);
+
+  const nextRuns = new Cron("0 0 12 * * *", {
+    timezone: "UTC",
+    interval: 60 * 60,
+    startAt: startAt.toISOString(),
+  }).nextRuns(2);
+
+  assertEquals(nextRuns.map((run) => run.toISOString()), [
+    firstRun.toISOString(),
+    secondRun.toISOString(),
+  ]);
+});
+
 test("Valid interval starting in the past should not skip a run that is still ahead", function () {
   // The pattern matches once a day, in the coming hour. That is more than one interval after
   // startAt, so it is the next run

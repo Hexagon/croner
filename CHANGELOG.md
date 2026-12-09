@@ -37,6 +37,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `0 0 * * 7-8/2` with `alternativeWeekdays: true`, or `0 0 0 1 1 * 9999-10005/10`) now throw a
   `RangeError`. Valid Sunday `7` in standard mode (`5-7/3`) and wrapped `alternativeWeekdays`
   ranges (`SAT-SUN/2`) are unchanged.
+- With `interval` and a `startAt` in the future, the first run was at `startAt` even when the
+  pattern does not match it: `0 0 12 * * *` with `interval: 3600` and `startAt` at 10:30 ran at
+  10:30. This applied to the scheduler, `nextRun()`, `nextRuns()`, `msToNext()` and
+  `enumerate()` without a start date. The first run is now the first match from `startAt` on, as
+  without `interval`.
 
 ## [11.1.0] - 2026-12-06
 
