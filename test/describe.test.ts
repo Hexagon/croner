@@ -82,7 +82,7 @@ test("describe() - day-of-month and day-of-week", function () {
   );
   assertEquals(
     describe("0 0 1 * MON,FRI", { domAndDow: true }),
-    "At 00:00, on day 1 (if it is also Monday and Friday).",
+    "At 00:00, on day 1 (if it is also one of: Monday and Friday).",
   );
   assertEquals(
     describe("0 0 15 * FRI", { domAndDow: true }),
@@ -156,7 +156,7 @@ test("describe() - swedish", function () {
   );
   assertEquals(
     describe("0 0 1 * MON,FRI", { domAndDow: true }, swedish),
-    "Klockan 00:00, på dag 1 (om det också är måndag och fredag).",
+    "Klockan 00:00, på dag 1 (om det också är en av: måndag och fredag).",
   );
 });
 
