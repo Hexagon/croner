@@ -740,6 +740,8 @@ class Cron<T = undefined> {
     if (startAt && referenceMs < startAt.getTime()) {
       previousRun = new CronDate<T>(new Date(startAt.getTime() - 1000), this.getTz());
       referenceMs = previousRun.getTime();
+      // A run before startAt does not count, so the interval does not delay the first run
+      hasPreviousRun = false;
     }
 
     // Calculate next run according to pattern or one-off timestamp, pass actual previous run to increment
@@ -960,7 +962,8 @@ class Cron<T = undefined> {
 
   /**
    * When startAt and interval are set and there is no previous run, find the last run there
-   * would have been between startAt and now. Returns undefined if startAt is in the future.
+   * would have been between startAt and now. Returns undefined if the first run, the first
+   * match from startAt on, is still ahead.
    */
   private _calculatePreviousRun(startAt: CronDate<T>, now?: Date): CronDate<T> | undefined {
     const nowMs = new CronDate<T>(now, this.getTz()).getTime();
@@ -970,9 +973,16 @@ class Cron<T = undefined> {
     // instead of walking all of them again. Start over if it is after now, as when the clock
     // went back or an iterator searches from an earlier time
     const found = this._lastIntervalRun;
-    let previous = found && found.startAtMs === startAt.getTime() && found.run.getTime() <= nowMs
-      ? found.run
-      : startAt;
+    let previous: CronDate<T> | null;
+    if (found && found.startAtMs === startAt.getTime() && found.run.getTime() <= nowMs) {
+      previous = found.run;
+    } else {
+      // startAt is not a run unless the pattern matches it, so start from the first match, as
+      // _next does while startAt is still ahead
+      const beforeStart = new CronDate<T>(new Date(startAt.getTime() - 1000), this.getTz());
+      previous = this._findOccurrence(beforeStart, beforeStart.getTime(), 1);
+      if (previous === null || previous.getTime() > nowMs) return undefined;
+    }
 
     const intervalMs = this.options.interval! * 1000;
     while (previous.getTime() + intervalMs <= nowMs) {

@@ -246,6 +246,34 @@ test("Valid interval starting in the future should not run before the pattern ma
   ]);
 });
 
+test("Valid interval should first run at the first match after startAt, passed or not", function () {
+  // startAt is at 10:30 and the pattern matches every hour, so the first run is at 11:00 for a
+  // job created before startAt, between startAt and 11:00, or asked from a reference before
+  // startAt. The interval counts from 11:00 on
+  const startAt = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+  startAt.setUTCHours(10, 30, 0, 0);
+  const at = (hours: number, minutes: number) => {
+    const date = new Date(startAt);
+    date.setUTCHours(hours, minutes, 0, 0);
+    return date;
+  };
+  type Internals = { _next: (previousRun?: Date, now?: Date) => { getDate(): Date } | null };
+
+  for (const [interval, secondRun] of [[7200, at(13, 0)], [3600, at(12, 0)]] as const) {
+    const job = new Cron("0 0 * * * *", {
+      timezone: "UTC",
+      interval,
+      startAt: startAt.toISOString(),
+    });
+    const internals = job as unknown as Internals;
+    const next = (now: Date) => internals._next(undefined, now)?.getDate().toISOString();
+    assertEquals(next(at(10, 0)), at(11, 0).toISOString());
+    assertEquals(next(at(10, 45)), at(11, 0).toISOString());
+    assertEquals(next(at(11, 30)), secondRun.toISOString());
+    assertEquals(job.nextRun(at(10, 0))?.toISOString(), at(11, 0).toISOString());
+  }
+});
+
 test("Valid interval starting in the past should not skip a run that is still ahead", function () {
   // The pattern matches once a day, in the coming hour. That is more than one interval after
   // startAt, so it is the next run

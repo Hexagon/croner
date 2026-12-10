@@ -40,8 +40,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - With `interval` and a `startAt` in the future, the first run was at `startAt` even when the
   pattern does not match it: `0 0 12 * * *` with `interval: 3600` and `startAt` at 10:30 ran at
   10:30. This applied to the scheduler, `nextRun()`, `nextRuns()`, `msToNext()` and
-  `enumerate()` without a start date. The first run is now the first match from `startAt` on, as
-  without `interval`.
+  `enumerate()` without a start date. Once `startAt` had passed, the interval counted from
+  `startAt` instead: `0 0 * * * *` with `interval: 7200` and `startAt` at 10:30 ran first at 13:00
+  when the next run was found between 10:30 and 11:00, and so did `nextRun()` from a date before
+  `startAt`. The first run is now the first match from `startAt` on, as without `interval`, and the
+  interval counts from there.
 
 ## [11.1.0] - 2026-12-06
 
