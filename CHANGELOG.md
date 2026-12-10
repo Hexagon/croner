@@ -7,6 +7,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `Cron.validate(pattern, options)` checks a pattern without creating a job (#489). It reads the
+  pattern and options as `new Cron()` does, also checks the timezone, never throws and leaves
+  `scheduledJobs` as it is. It returns `{ valid: true }`, or `{ valid: false, message }` with the
+  message `new Cron()` throws, plus `field` and `value` when the error is about one field. The
+  result types are exported as `CronValidation` and `CronField`.
+- Errors thrown by `new Cron()` for an invalid pattern have `field` and `value` when they are about
+  one field, e.g. `field: "minute"` and `value: "61"` for `61 * * * *`. The error classes are
+  unchanged.
+
 ### Changed
 
 - Completed jobs (one-off jobs after firing, jobs whose `maxRuns` are exhausted, or jobs past
@@ -44,6 +55,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   combined with OR (the default) and either field names several days, as in `0 0 1 * MON,FRI`.
   It now says "on day 1, and on Monday and Friday". A single day and a single weekday still read
   "on day 15 or Friday".
+- Errors for day of month and month showed the zero-based value used internally: `0 0 32 * *` said
+  "Invalid value for day: 31" and `0 0 * 13 *` said "month: 12". They now show the value from the
+  pattern, "day: 32" and "month: 13". So do a nearest weekday (`32W` said "nearestWeekdays: 31",
+  now "day: 32W") and day-of-week with `alternativeWeekdays` (`8` said "dayOfWeek: 7"). A nearest
+  weekday that is not a number (`0 0 W * *`) said "nearestWeekdays is not a number", now "day".
 
 ## [11.1.0] - 2026-12-06
 
