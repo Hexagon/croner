@@ -12,6 +12,37 @@ type CronPatternPart =
   | "year";
 
 /**
+ * A field of a cron pattern. An error about one field names it, see Cron.validate().
+ */
+type CronField = "second" | "minute" | "hour" | "day" | "month" | "dayOfWeek" | "year";
+
+/**
+ * The fields in pattern order, after a missing second and year are filled in
+ */
+const CRON_FIELDS: readonly CronField[] = [
+  "second",
+  "minute",
+  "hour",
+  "day",
+  "month",
+  "dayOfWeek",
+  "year",
+];
+
+/**
+ * Set `field` and `value` on an error about one field: the name of the field, and the field as
+ * written in the pattern. The error keeps its class and message.
+ *
+ * @param error - The error
+ * @param index - Index of the field, after a missing second and year are filled in
+ * @param written - The fields as written in the pattern
+ * @returns The same error
+ */
+function withField(error: Error, index: number, written: string[]): Error {
+  return Object.assign(error, { field: CRON_FIELDS[index], value: written[index] });
+}
+
+/**
  * Cron pattern mode for controlling precision level
  */
 type CronMode = "auto" | "5-part" | "6-part" | "7-part" | "5-or-6-parts" | "6-or-7-parts";
@@ -189,6 +220,16 @@ class CronPattern {
       parts.push("*");
     }
 
+    // The fields as written, so that an error about one field can name it and show its value
+    const written = parts.slice();
+    const inField = (index: number, read: () => void) => {
+      try {
+        read();
+      } catch (error) {
+        throw withField(error as Error, index, written);
+      }
+    };
+
     // OCPS 1.4: Implement '?' as wildcard alias - replace ? with *, before further processing
     // Note: ? is non-portable and should behave as an alias for * (wildcard)
     if (this.pattern.indexOf("?") >= 0) {
@@ -212,9 +253,13 @@ class CronPattern {
           (item.toUpperCase() !== "L" && item.toUpperCase() !== "LW" && /l/i.test(item))
         )
       ) {
-        throw new TypeError(
-          "CronPattern: Syntax error, L and LW have to be values of their own in day-of-month ('" +
-            parts[3] + "').",
+        throw withField(
+          new TypeError(
+            "CronPattern: Syntax error, L and LW have to be values of their own in day-of-month ('" +
+              parts[3] + "').",
+          ),
+          3,
+          written,
         );
       }
       if (items.some((item) => item.toUpperCase() === "L")) this.lastDayOfMonth = true;
@@ -228,11 +273,16 @@ class CronPattern {
     }
 
     // Replace alpha representations
-    if (parts[4].length >= 3) parts[4] = this.replaceAlpha(parts[4], CronPattern.MONTH_NAMES);
+    if (parts[4].length >= 3) {
+      inField(4, () => {
+        parts[4] = this.replaceAlpha(parts[4], CronPattern.MONTH_NAMES);
+      });
+    }
     if (parts[5].length >= 3) {
-      parts[5] = this.alternativeWeekdays
-        ? this.replaceAlpha(parts[5], CronPattern.DAY_NAMES_QUARTZ)
-        : this.replaceAlpha(parts[5], CronPattern.DAY_NAMES);
+      const names = this.alternativeWeekdays ? CronPattern.DAY_NAMES_QUARTZ : CronPattern.DAY_NAMES;
+      inField(5, () => {
+        parts[5] = this.replaceAlpha(parts[5], names);
+      });
     }
 
     // OCPS 1.4: Check for + modifier in day-of-week field for explicit AND logic
@@ -242,8 +292,10 @@ class CronPattern {
 
       // After removing +, check if the field is empty
       if (parts[5] === "") {
-        throw new TypeError(
-          "CronPattern: Day-of-week field cannot be empty after '+' modifier.",
+        throw withField(
+          new TypeError("CronPattern: Day-of-week field cannot be empty after '+' modifier."),
+          5,
+          written,
         );
       }
     }
@@ -280,21 +332,21 @@ class CronPattern {
     }
 
     // Check part content
-    this.throwAtIllegalCharacters(parts);
+    this.throwAtIllegalCharacters(parts, written);
 
     // Parse parts into arrays, validates as we go
-    this.partToArray("second", parts[0], 0, 1);
-    this.partToArray("minute", parts[1], 0, 1);
-    this.partToArray("hour", parts[2], 0, 1);
-    this.partToArray("day", parts[3], -1, 1);
-    this.partToArray("month", parts[4], -1, 1);
+    inField(0, () => this.partToArray("second", parts[0], 0, 1));
+    inField(1, () => this.partToArray("minute", parts[1], 0, 1));
+    inField(2, () => this.partToArray("hour", parts[2], 0, 1));
+    inField(3, () => this.partToArray("day", parts[3], -1, 1));
+    inField(4, () => this.partToArray("month", parts[4], -1, 1));
 
     // For Quartz mode, we need to adjust the offset
     // In Quartz mode: 1=Sunday, 2=Monday, ..., 7=Saturday
     // Internally we use: 0=Sunday, 1=Monday, ..., 6=Saturday
     // So we need an offset of -1 for Quartz mode
     const dayOfWeekOffset = this.alternativeWeekdays ? -1 : 0;
-    this.partToArray("dayOfWeek", parts[5], dayOfWeekOffset, ANY_OCCURRENCE);
+    inField(5, () => this.partToArray("dayOfWeek", parts[5], dayOfWeekOffset, ANY_OCCURRENCE));
 
     // OCPS 1.2: Parse year field (no offset needed as years are absolute)
     // A wildcard fills the array directly, instead of zero filling it first
@@ -302,7 +354,7 @@ class CronPattern {
       this.year = Array(10000).fill(1);
     } else {
       this.year = Array(10000).fill(0);
-      this.partToArray("year", parts[6], 0, 1);
+      inField(6, () => this.partToArray("year", parts[6], 0, 1));
     }
 
     // 0 = Sunday, 7 = Sunday (only in standard mode)
@@ -365,15 +417,19 @@ class CronPattern {
    * After converting JAN-DEC, SUN-SAT only 0-9 * , / - are allowed, throw if anything else pops up
    * @throws On error
    */
-  private throwAtIllegalCharacters(parts: string[]) {
+  private throwAtIllegalCharacters(parts: string[], written: string[]) {
     for (let i = 0; i < parts.length; i++) {
       const reValidCron = (i === 3)
         ? /[^/*0-9,\-WwLl]+/ // Day-of-month: allow W and L modifiers (case-insensitive)
         : (i === 5 ? /[^/*0-9,\-#Ll]+/ : /[^/*0-9,\-]+/); // Day-of-week: allow # and L modifiers (case-insensitive)
       if (reValidCron.test(parts[i])) {
-        throw new TypeError(
-          "CronPattern: configuration entry " + i + " (" + parts[i] +
-            ") contains illegal characters.",
+        throw withField(
+          new TypeError(
+            "CronPattern: configuration entry " + i + " (" + parts[i] +
+              ") contains illegal characters.",
+          ),
+          i,
+          written,
         );
       }
     }
@@ -412,7 +468,8 @@ class CronPattern {
     const i = CronPattern.toNumber(digits) + valueIndexOffset;
 
     if (isNaN(i)) {
-      throw new TypeError("CronPattern: " + type + " is not a number: '" + conf + "'");
+      const field = type === "nearestWeekdays" ? "day" : type;
+      throw new TypeError("CronPattern: " + field + " is not a number: '" + conf + "'");
     }
 
     this.setPart(type, i, result[1] || defaultValue);
@@ -432,7 +489,7 @@ class CronPattern {
       // index 7 comes from an 8.
       if (index === 7 && !this.alternativeWeekdays) index = 0;
       if (index < 0 || index > 6) {
-        throw new RangeError("CronPattern: Invalid value for dayOfWeek: " + index);
+        throw new RangeError("CronPattern: Invalid value for " + this.writtenValue(part, index));
       }
       return index;
     }
@@ -440,30 +497,53 @@ class CronPattern {
     // Validate the value for the specified part.
     if (part === "second" || part === "minute") {
       if (index < 0 || index >= 60) {
-        throw new RangeError("CronPattern: Invalid value for " + part + ": " + index);
+        throw new RangeError("CronPattern: Invalid value for " + this.writtenValue(part, index));
       }
     } else if (part === "hour") {
       if (index < 0 || index >= 24) {
-        throw new RangeError("CronPattern: Invalid value for " + part + ": " + index);
+        throw new RangeError("CronPattern: Invalid value for " + this.writtenValue(part, index));
       }
     } else if (part === "day" || part === "nearestWeekdays") {
       if (index < 0 || index >= 31) {
-        throw new RangeError("CronPattern: Invalid value for " + part + ": " + index);
+        throw new RangeError("CronPattern: Invalid value for " + this.writtenValue(part, index));
       }
     } else if (part === "month") {
       if (index < 0 || index >= 12) {
-        throw new RangeError("CronPattern: Invalid value for " + part + ": " + index);
+        throw new RangeError("CronPattern: Invalid value for " + this.writtenValue(part, index));
       }
     } else if (part === "year") {
       // OCPS 1.2/1.4: Year field with recommended range 1-9999
       if (index < 1 || index >= 10000) {
         throw new RangeError(
-          "CronPattern: Invalid value for " + part + ": " + index + " (supported range: 1-9999)",
+          "CronPattern: Invalid value for " + this.writtenValue(part, index) +
+            " (supported range: 1-9999)",
         );
       }
     }
 
     return index;
+  }
+
+  /**
+   * The field name and value of an index as written in the pattern, for an error message. Day of
+   * month and month count from 1 in a pattern, and so do weekdays with alternativeWeekdays.
+   *
+   * @param part The part the index belongs to
+   * @param index The index, after the offset of the part
+   * @returns Field name and value, such as "day: 32" or "day: 32W"
+   */
+  private writtenValue(part: CronPatternPart, index: number): string {
+    switch (part) {
+      case "day":
+      case "month":
+        return part + ": " + (index + 1);
+      case "nearestWeekdays":
+        return "day: " + (index + 1) + "W";
+      case "dayOfWeek":
+        return part + ": " + (this.alternativeWeekdays ? index + 1 : index);
+      default:
+        return part + ": " + index;
+    }
   }
 
   /**
@@ -881,4 +961,4 @@ class CronPattern {
   }
 }
 
-export { type CronFixedTimeRule, type CronMode, CronPattern };
+export { type CronField, type CronFixedTimeRule, type CronMode, CronPattern };

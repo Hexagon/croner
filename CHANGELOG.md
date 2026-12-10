@@ -7,6 +7,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- `Cron.validate(pattern, options)` checks a pattern without creating a job (#489). It reads the
+  pattern and options as `new Cron()` does, also checks the timezone, never throws and leaves
+  `scheduledJobs` as it is. It returns `{ valid: true }`, or `{ valid: false, message }` with the
+  message `new Cron()` throws, plus `field` and `value` when the error is about one field. The
+  result types are exported as `CronValidation` and `CronField`.
+- Errors thrown by `new Cron()` for an invalid pattern have `field` and `value` when they are about
+  one field, e.g. `field: "minute"` and `value: "61"` for `61 * * * *`. The error classes are
+  unchanged.
+
 ### Changed
 
 - Completed jobs (one-off jobs after firing, jobs whose `maxRuns` are exhausted, or jobs past
@@ -22,6 +33,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Calling `schedule()` on a job that already had a pending timer (such as re-calling `schedule()`,
+  calling `schedule(fn)` after `schedule()`, or calling `schedule()` inside the job callback)
+  overwrote the stored timer handle without clearing the previous timer, leaking an uncancelable
+  timer that could double-fire callbacks, exceed `maxRuns`, and still run after `stop()`.
+  `_schedule()` now clears any existing pending timer before arming a new one, and `_checkTrigger()`
+  returns immediately if the job has been stopped.
 - `isBusy()` returned `false` as soon as one of two overlapping runs finished, while the other
   was still running. Runs overlap when `protect` is off, or when `trigger()` is called during a run.
   With `protect: true`, a scheduled run then started while the longer run was still going. The job
@@ -45,6 +62,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   when the next run was found between 10:30 and 11:00, and so did `nextRun()` from a date before
   `startAt`. The first run is now the first match from `startAt` on, as without `interval`, and the
   interval counts from there.
+- `describe()` said "(if it is also Monday and Friday)" when day-of-month and day-of-week are
+  combined with AND and the day-of-week names several days, as in `0 0 1 * +MON,FRI`. A day can
+  only be one of them, so it now says "(if it is also one of: Monday and Friday)".
+- `describe()` said "on day 1 or Monday and Friday" when day-of-month and day-of-week are
+  combined with OR (the default) and either field names several days, as in `0 0 1 * MON,FRI`.
+  It now says "on day 1, and on Monday and Friday". A single day and a single weekday still read
+  "on day 15 or Friday".
+- Errors for day of month and month showed the zero-based value used internally: `0 0 32 * *` said
+  "Invalid value for day: 31" and `0 0 * 13 *` said "month: 12". They now show the value from the
+  pattern, "day: 32" and "month: 13". So do a nearest weekday (`32W` said "nearestWeekdays: 31",
+  now "day: 32W") and day-of-week with `alternativeWeekdays` (`8` said "dayOfWeek: 7"). A nearest
+  weekday that is not a number (`0 0 W * *`) said "nearestWeekdays is not a number", now "day".
 
 ## [11.1.0] - 2026-12-06
 

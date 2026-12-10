@@ -29,7 +29,7 @@
 
   ------------------------------------------------------------------------------------  */
 import { CronDate } from "./date.ts";
-import { type CronFixedTimeRule, type CronMode, CronPattern } from "./pattern.ts";
+import { type CronField, type CronFixedTimeRule, type CronMode, CronPattern } from "./pattern.ts";
 import {
   type CatchCallbackFn,
   type CronOptions,
@@ -115,6 +115,14 @@ export type CronCallback<T = undefined> = (
   self: InstanceType<typeof Cron<T>>,
   context: T,
 ) => void | Promise<void>;
+
+/**
+ * Result of Cron.validate(). When the error is about one field of the pattern, `field` names it
+ * and `value` is that field as written.
+ */
+type CronValidation =
+  | { valid: true }
+  | { valid: false; message: string; field?: CronField; value?: string };
 
 /**
  * Cron entrypoint
@@ -219,6 +227,44 @@ class Cron<T = undefined> {
   ): CronDate<T> | undefined {
     if (date === null || date === undefined) return undefined;
     return new CronDate<T>(new Date(this._toMs(date) - this._offsetMs()), this.getTz());
+  }
+
+  /**
+   * Check a pattern without creating a job. The pattern string and options are read as `new Cron()`
+   * reads them, so a string with a `:` is an ISO 8601 date. The timezone is checked too, which
+   * `new Cron()` only does at the first run. Never throws, and leaves `scheduledJobs` as it is.
+   *
+   * @param pattern - Cron pattern or ISO 8601 date string, as for `new Cron()`
+   * @param [options] - Options, as for `new Cron()`. The name is not checked.
+   * @returns `{ valid: true }`, or `{ valid: false, message }` with the message `new Cron()` throws.
+   * When the error is about one field of the pattern, `field` names it and `value` is that field
+   * as written.
+   */
+  static validate(pattern: string, options?: CronOptions<unknown>): CronValidation {
+    try {
+      const handled = CronOptionsHandler(options);
+      if (typeof pattern === "string" && pattern.indexOf(":") > 0) {
+        new CronDate(pattern, handled.timezone ?? handled.utcOffset);
+      } else {
+        new CronPattern(pattern, handled.timezone, {
+          mode: handled.mode,
+          alternativeWeekdays: handled.alternativeWeekdays,
+          sloppyRanges: handled.sloppyRanges,
+          fixedTimeRule: handled.fixedTimeRule,
+        });
+      }
+      if (handled.timezone) new CronDate(new Date(), handled.timezone);
+      return { valid: true };
+    } catch (error) {
+      const { message: errorMessage, field, value } = (error ?? {}) as Partial<Error> & {
+        field?: CronField;
+        value?: string;
+      };
+      const message = typeof errorMessage === "string" ? errorMessage : String(error);
+      return field === undefined
+        ? { valid: false, message }
+        : { valid: false, message, field, value };
+    }
   }
 
   constructor(
@@ -513,6 +559,16 @@ class Cron<T = undefined> {
   }
 
   /**
+   * Clear any pending timer without changing job state
+   */
+  private _clearTimeout(): void {
+    if (this._states.currentTimeout !== undefined) {
+      clearTimeout(this._states.currentTimeout as number);
+      this._states.currentTimeout = undefined;
+    }
+  }
+
+  /**
    * Stop execution
    *
    * Running this will forcefully stop the job, and prevent furter exection. `.resume()` will not work after stopping.
@@ -525,9 +581,7 @@ class Cron<T = undefined> {
     this._states.kill = true;
 
     // Stop any waiting timer
-    if (this._states.currentTimeout) {
-      clearTimeout(this._states.currentTimeout as number);
-    }
+    this._clearTimeout();
 
     // Remove job from the scheduledJobs array to free up the name, and allow the job to be
     // garbage collected
@@ -579,6 +633,9 @@ class Cron<T = undefined> {
     } else if (func) {
       this.fn = func;
     }
+
+    // Cancel any existing timer before arming a new one
+    this._clearTimeout();
 
     // Get actual ms to next run, bail out early if any of them is null (no next run)
     const currentTime = now ?? new Date();
@@ -688,6 +745,11 @@ class Cron<T = undefined> {
    * then instantly triggers the scheduled function.
    */
   private _checkTrigger(target: Date) {
+    this._states.currentTimeout = undefined;
+    if (this._states.kill) {
+      return;
+    }
+
     const now = new Date(),
       shouldRun = !this._states.paused && now.getTime() >= target.getTime(),
       isBlocked = this._states.running > 0 && this.options.protect;
@@ -1087,11 +1149,13 @@ export {
   Cron,
   CronDate,
   type CronDescribeLanguage,
+  type CronField,
   type CronFixedTimeRule,
   CronIterator,
   type CronMode,
   type CronOptions,
   CronPattern,
+  type CronValidation,
   english,
   type ProtectCallbackFn,
   scheduledJobs,
