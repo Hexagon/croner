@@ -75,13 +75,13 @@ const { Cron } = require("croner");
 Using Deno
 
 ```typescript
-import { Cron } from "jsr:@hexagon/croner@11.1.0";
+import { Cron } from "jsr:@hexagon/croner@11.2.0-dev.0";
 ```
 
 In a webpage using the UMD-module
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/croner@11.1.0/dist/croner.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/croner@11.2.0-dev.0/dist/croner.umd.js"></script>
 ```
 
 ## Documentation
