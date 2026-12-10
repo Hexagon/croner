@@ -786,11 +786,11 @@ class Cron<T = undefined> {
     let hasPreviousRun = !!(previousRun || this._states.currentRun);
 
     // If no previous run, and startAt and interval is set, calculate when the last run should have been
-    let startAtInFutureWithInterval = false;
     if (!previousRun && startAt && this.options.interval) {
       previousRun = this._calculatePreviousRun(startAt, now);
-      if (previousRun) hasPreviousRun = true;
-      startAtInFutureWithInterval = !previousRun;
+      // With startAt in the future there is none, and the first run is the first match from startAt
+      // on, not delayed by the interval
+      hasPreviousRun = !!previousRun;
     }
 
     // Search from the exact reference instant
@@ -800,18 +800,17 @@ class Cron<T = undefined> {
 
     // Previous run should never be before startAt
     if (startAt && referenceMs < startAt.getTime()) {
-      previousRun = startAtInFutureWithInterval
-        ? startAt
-        : new CronDate<T>(new Date(startAt.getTime() - 1000), this.getTz());
+      previousRun = new CronDate<T>(new Date(startAt.getTime() - 1000), this.getTz());
       referenceMs = previousRun.getTime();
+      // A run before startAt does not count, so the interval does not delay the first run
+      hasPreviousRun = false;
     }
 
     // Calculate next run according to pattern or one-off timestamp, pass actual previous run to increment
     let nextRun: CronDate<T> | null = this._states.once ||
       new CronDate<T>(previousRun, this.getTz());
 
-    // if the startAt is in the future and the interval is set, then the prev is already set to the startAt, so there is no need to increment it
-    if (!startAtInFutureWithInterval && nextRun !== this._states.once) {
+    if (nextRun !== this._states.once) {
       nextRun = this._findOccurrence(previousRun, referenceMs, 1, hasPreviousRun);
     }
 
@@ -1025,7 +1024,8 @@ class Cron<T = undefined> {
 
   /**
    * When startAt and interval are set and there is no previous run, find the last run there
-   * would have been between startAt and now. Returns undefined if startAt is in the future.
+   * would have been between startAt and now. Returns undefined if the first run, the first
+   * match from startAt on, is still ahead.
    */
   private _calculatePreviousRun(startAt: CronDate<T>, now?: Date): CronDate<T> | undefined {
     const nowMs = new CronDate<T>(now, this.getTz()).getTime();
@@ -1035,9 +1035,16 @@ class Cron<T = undefined> {
     // instead of walking all of them again. Start over if it is after now, as when the clock
     // went back or an iterator searches from an earlier time
     const found = this._lastIntervalRun;
-    let previous = found && found.startAtMs === startAt.getTime() && found.run.getTime() <= nowMs
-      ? found.run
-      : startAt;
+    let previous: CronDate<T> | null;
+    if (found && found.startAtMs === startAt.getTime() && found.run.getTime() <= nowMs) {
+      previous = found.run;
+    } else {
+      // startAt is not a run unless the pattern matches it, so start from the first match, as
+      // _next does while startAt is still ahead
+      const beforeStart = new CronDate<T>(new Date(startAt.getTime() - 1000), this.getTz());
+      previous = this._findOccurrence(beforeStart, beforeStart.getTime(), 1);
+      if (previous === null || previous.getTime() > nowMs) return undefined;
+    }
 
     const intervalMs = this.options.interval! * 1000;
     while (previous.getTime() + intervalMs <= nowMs) {
