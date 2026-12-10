@@ -145,6 +145,18 @@ job.stop();		// Stop the job completely. It is not possible to resume after this
 job.name 			// Optional job name, populated if a name were passed to options
 ```
 
+#### Validation
+
+```javascript
+// Check a pattern without creating a job. Takes a pattern or ISO 8601 date string and the same
+// options as new Cron(), also checks the timezone, and never throws.
+Cron.validate("0 0 * * MON-FRI");	// { valid: true }
+Cron.validate("0 0 32 * *");		// { valid: false, message: "CronPattern: Invalid value for day: 32", field: "day", value: "32" }
+Cron.validate("0 0 * * *", { timezone: "Mars/Olympus" }); // { valid: false, message: "CronDate: Failed to convert date to timezone 'Mars/Olympus'. ..." }
+```
+
+When the error is about one field, `field` names it (`second`, `minute`, `hour`, `day`, `month`, `dayOfWeek` or `year`) and `value` is that field as written. Errors thrown by `new Cron()` for an invalid pattern have the same `field` and `value`.
+
 #### Options
 
 | Key          | Default value  | Data type      | Remarks                               |
