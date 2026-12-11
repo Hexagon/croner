@@ -102,6 +102,27 @@ test("Combining utcOffset with timezone should throw", function () {
     new Cron("0 0 12 * * *", { utcOffset: 60, timezone: "Europe/Stockholm" });
   });
 });
+test("startAt and stopAt with a day past the end of its month should throw", function () {
+  assertThrows(() => new Cron("0 9 * * *", { startAt: "2026-04-31T00:00:00", paused: true }));
+  assertThrows(() =>
+    new Cron("0 9 * * *", { startAt: "2026-02-29T00:00:00Z", timezone: "UTC", paused: true })
+  );
+  assertThrows(() => new Cron("0 9 * * *", { stopAt: "2026-06-31", paused: true }));
+  assertThrows(() =>
+    new Cron("0 9 * * *", { stopAt: "2026-02-30T00:00:00", utcOffset: -300, paused: true })
+  );
+  // A valid last day of the month is kept
+  const job = new Cron("0 9 * * *", {
+    startAt: "2026-04-30T00:00:00",
+    timezone: "UTC",
+    paused: true,
+  });
+  assertEquals(
+    job.nextRun(new Date("2026-04-01T00:00:00Z"))?.toISOString(),
+    "2026-04-30T09:00:00.000Z",
+  );
+});
+
 test("stopAt with time only should throw", function () {
   assertThrows(() => {
     let scheduler = new Cron("0 0 12 * * *", { stopAt: "00:35:00" });
