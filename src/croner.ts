@@ -37,6 +37,7 @@ import {
   type ProtectCallbackFn,
 } from "./options.ts";
 import { isCronCallback, isFunction, unrefTimer } from "./utils.ts";
+import { utcTime } from "./helpers/calendar.ts";
 import { type CronDescribeLanguage, describePattern, english, swedish } from "./describe.ts";
 import {
   createTimePoint,
@@ -158,25 +159,6 @@ class Cron<T = undefined> {
   }
 
   /**
-   * Internal helper to apply dayOffset to a date if configured.
-   *
-   * @param date - The base date to apply offset to
-   * @returns The date with dayOffset applied, or the original date if no offset is configured
-   * @private
-   */
-  private applyDayOffset(date: Date): Date {
-    const offsetMs = this._offsetMs();
-    return offsetMs ? new Date(date.getTime() + offsetMs) : date;
-  }
-
-  /**
-   * The dayOffset option in milliseconds
-   */
-  private _offsetMs(): number {
-    return (this.options.dayOffset ?? 0) * MS_PER_DAY;
-  }
-
-  /**
    * The startAt and stopAt options, which CronOptionsHandler has made CronDates
    */
   private get _startAt(): CronDate<T> | undefined {
@@ -187,20 +169,15 @@ class Cron<T = undefined> {
   }
 
   /**
-   * Find the next time the job runs, after a reference (default: now). With dayOffset, the
-   * pattern is searched in shifted time, so the reference, startAt and stopAt are all compared
-   * with the actual run time.
+   * Find the next time the job runs, after a reference (default: now). The reference, startAt
+   * and stopAt are all compared with the actual run time, dayOffset included.
    */
   private _nextTarget(
     reference: CronDate<T> | Date | string | null | undefined,
     now: Date,
   ): Date | null {
-    const offsetMs = this._offsetMs();
-    const next = this._next(this._shift(reference), new Date(now.getTime() - offsetMs), {
-      startAt: this._shift(this._startAt),
-      stopAt: this._shift(this._stopAt),
-    });
-    return next ? this.applyDayOffset(next.getDate(false)) : null;
+    const next = this._next(reference, now);
+    return next ? next.getDate(false) : null;
   }
 
   /**
@@ -211,22 +188,42 @@ class Cron<T = undefined> {
     now: Date,
   ): Date | null {
     // Pass the exact instant, so that a run earlier in the same second as the reference counts
-    const referenceMs = this._toMs(reference ?? now) - this._offsetMs();
-    const previous = this._previous(new Date(referenceMs), {
-      startAt: this._shift(this._startAt),
-      stopAt: this._shift(this._stopAt),
+    const previous = this._previous(new Date(this._toMs(reference ?? now)), {
+      startAt: this._startAt,
+      stopAt: this._stopAt,
     });
-    return previous ? this.applyDayOffset(previous.getDate(false)) : null;
+    return previous ? previous.getDate(false) : null;
   }
 
   /**
-   * Move a run time back by dayOffset, to the pattern match it was shifted from
+   * The wall clock time the pattern is matched against, for an instant the job could run at:
+   * the wall clock time of the instant, moved back dayOffset calendar days.
    */
-  private _shift(
-    date: CronDate<T> | Date | string | null | undefined,
-  ): CronDate<T> | undefined {
-    if (date === null || date === undefined) return undefined;
-    return new CronDate<T>(new Date(this._toMs(date) - this._offsetMs()), this.getTz());
+  private _patternDate(ms: number): CronDate<T> {
+    return shiftDays(new CronDate<T>(new Date(ms), this.getTz()), -(this.options.dayOffset ?? 0));
+  }
+
+  /**
+   * When a one-off job runs: the date it was created with, moved dayOffset calendar days at the
+   * same wall clock time. If that time doesn't exist (spring forward) it runs at the end of the
+   * gap, and if it occurs twice (fall back) at the first occurrence.
+   */
+  private _onceRun(): CronDate<T> | undefined {
+    const once = this._states.once;
+    const days = this.options.dayOffset ?? 0;
+    if (!once || !days) return once;
+    const run = shiftDays(once, days);
+    const tz = run.tz;
+    if (typeof tz === "number") return new CronDate<T>(run.getDate(), tz);
+    const resolved = resolveLocal(
+      createTimePoint(run.year, run.month + 1, run.day, run.hour, run.minute, run.second, tz),
+    );
+    const runAt = resolved.kind === "single"
+      ? resolved.date
+      : resolved.kind === "ambiguous"
+      ? resolved.earlier
+      : new Date(findOffsetChange(resolved.before.getTime(), resolved.after.getTime(), tz));
+    return new CronDate<T>(new Date(runAt.getTime() + run.ms), tz);
   }
 
   /**
@@ -794,39 +791,31 @@ class Cron<T = undefined> {
     }
 
     // Search from the exact reference instant
-    const reference = previousRun ?? now ?? new Date();
-    let referenceMs = this._toMs(reference);
-    previousRun = new CronDate<T>(reference, this.getTz());
+    let referenceMs = this._toMs(previousRun ?? now ?? new Date());
 
     // Previous run should never be before startAt
     if (startAt && referenceMs < startAt.getTime()) {
-      previousRun = new CronDate<T>(new Date(startAt.getTime() - 1000), this.getTz());
-      referenceMs = previousRun.getTime();
+      referenceMs = startAt.getTime() - 1000;
       // A run before startAt does not count, so the interval does not delay the first run
       hasPreviousRun = false;
     }
 
-    // Calculate next run according to pattern or one-off timestamp, pass actual previous run to increment
-    let nextRun: CronDate<T> | null = this._states.once ||
-      new CronDate<T>(previousRun, this.getTz());
-
-    if (nextRun !== this._states.once) {
-      nextRun = this._findOccurrence(previousRun, referenceMs, 1, hasPreviousRun);
-    }
+    // Calculate next run according to pattern or one-off timestamp
+    const onceRun = this._onceRun();
+    const nextRun = onceRun ?? this._findOccurrence(referenceMs, 1, hasPreviousRun);
 
     // For "once" jobs, return null if:
     // - the once time is before startAt
-    // - the job has already executed (currentRun is the actual fire time, so include dayOffset)
+    // - the job has already executed
     // - searching from a reference at or after the once time
     // - the once time is more than 1 second in the past, unless allowPast is set
-    if (this._states.once) {
-      const onceMs = this._states.once.getTime();
+    // The once time is when the job runs, dayOffset included
+    if (onceRun) {
+      const onceMs = onceRun.getTime();
       const pastMs = referenceMs - onceMs;
       if (
         (startAt && onceMs < startAt.getTime() - this._startAtRoundingMs) ||
-        (this._states.currentRun &&
-          this.applyDayOffset(this._states.once.getDate()).getTime() <=
-            this._states.currentRun.getTime()) ||
+        (this._states.currentRun && onceMs <= this._states.currentRun.getTime()) ||
         (isEnumerating ? pastMs >= 0 : pastMs > 1000 && !this.options.allowPast)
       ) {
         return null;
@@ -860,15 +849,12 @@ class Cron<T = undefined> {
     }
 
     // For one-off schedules, check if the scheduled time is before the reference
-    if (this._states.once) {
-      return this._states.once.getTime() < referenceMs ? this._states.once : null;
+    const onceRun = this._onceRun();
+    if (onceRun) {
+      return onceRun.getTime() < referenceMs ? onceRun : null;
     }
 
-    const previousRun = this._findOccurrence(
-      new CronDate<T>(new Date(referenceMs), this.getTz()),
-      referenceMs,
-      -1,
-    );
+    const previousRun = this._findOccurrence(referenceMs, -1);
 
     // Check if previous run is valid
     if (
@@ -891,14 +877,15 @@ class Cron<T = undefined> {
 
   /**
    * Find the first occurrence after (direction 1) or before (direction -1) referenceMs,
-   * walking the wall clock from `start`. Same algorithm as find_occurrence in croner-rust.
+   * walking the wall clock from the reference. Same algorithm as find_occurrence in croner-rust.
+   * With dayOffset, the walk is over the wall clock times the pattern is matched against, see
+   * _patternDate and _runAt.
    *
    * When the clock goes back (DST fall back), a range of wall clock times repeats, and one
    * walk covers only one pass of it. If the reference is on the pass the search meets first,
    * the other pass still lies ahead, so it is walked too, and the nearer match wins.
    */
   private _findOccurrence(
-    start: CronDate<T>,
     referenceMs: number,
     direction: 1 | -1,
     hasPreviousRun = false,
@@ -913,12 +900,17 @@ class Cron<T = undefined> {
       // is the one in the timezone of the job, which differs from UTC around new year.
       const shifted = new Date(referenceMs);
       if (isNaN(shifted.getTime())) return null;
-      start = new CronDate<T>(shifted, this.getTz());
-      if (!(start.year >= 1 && start.year <= 9999)) return null;
+      const year = new CronDate<T>(shifted, this.getTz()).year;
+      if (!(year >= 1 && year <= 9999)) return null;
       hasPreviousRun = false;
     }
 
-    const found = this._walk(start, referenceMs, direction, hasPreviousRun);
+    const found = this._walk(
+      this._patternDate(referenceMs),
+      referenceMs,
+      direction,
+      hasPreviousRun,
+    );
 
     // A fixed-time job never runs on the later pass, and a fixed UTC offset has no DST
     const tz = this.getTz();
@@ -937,7 +929,7 @@ class Cron<T = undefined> {
     if (found && (edgeMs - found.getTime()) * direction > 0) return found;
 
     const other = this._walk(
-      new CronDate<T>(new Date(edgeMs), tz),
+      this._patternDate(edgeMs),
       edgeMs - direction,
       direction,
       false,
@@ -978,27 +970,30 @@ class Cron<T = undefined> {
 
   /**
    * When a matching wall clock time runs, if that is after (direction 1) or
-   * before (direction -1) referenceMs. DST rules, shared with croner-rust:
+   * before (direction -1) referenceMs. With dayOffset, the job runs at the same wall clock
+   * time dayOffset calendar days later, and the DST rules apply on that day.
+   * DST rules, shared with croner-rust:
    * - A time that occurs twice (fall back) runs once, at its first occurrence, for
    *   fixed-time jobs, and on both occurrences for interval jobs.
    * - A time that doesn't exist (spring forward) is skipped by interval jobs, and runs
    *   when the clock has jumped forward for fixed-time jobs, if that is on the same day.
    */
-  private _runAt(candidate: CronDate<T>, referenceMs: number, direction: 1 | -1): Date | null {
+  private _runAt(match: CronDate<T>, referenceMs: number, direction: 1 | -1): Date | null {
     const isAhead = (date: Date) => (date.getTime() - referenceMs) * direction > 0;
-    const tz = candidate.tz;
+    const run = shiftDays(match, this.options.dayOffset ?? 0);
+    const tz = run.tz;
     if (typeof tz === "number") {
-      const date = candidate.getDate();
+      const date = run.getDate();
       return isAhead(date) ? date : null;
     }
 
     const local = createTimePoint(
-      candidate.year,
-      candidate.month + 1,
-      candidate.day,
-      candidate.hour,
-      candidate.minute,
-      candidate.second,
+      run.year,
+      run.month + 1,
+      run.day,
+      run.hour,
+      run.minute,
+      run.second,
       tz,
     );
     const resolved = resolveLocal(local);
@@ -1041,14 +1036,13 @@ class Cron<T = undefined> {
     } else {
       // startAt is not a run unless the pattern matches it, so start from the first match, as
       // _next does while startAt is still ahead
-      const beforeStart = new CronDate<T>(new Date(startAt.getTime() - 1000), this.getTz());
-      previous = this._findOccurrence(beforeStart, beforeStart.getTime(), 1);
+      previous = this._findOccurrence(startAt.getTime() - 1000, 1);
       if (previous === null || previous.getTime() > nowMs) return undefined;
     }
 
     const intervalMs = this.options.interval! * 1000;
     while (previous.getTime() + intervalMs <= nowMs) {
-      const next = this._findOccurrence(previous, previous.getTime(), 1, true);
+      const next = this._findOccurrence(previous.getTime(), 1, true);
       // A run after now has not happened yet, it is the next run
       if (next === null || next.getTime() > nowMs) break;
       previous = next;
@@ -1056,6 +1050,19 @@ class Cron<T = undefined> {
     this._lastIntervalRun = { startAtMs: startAt.getTime(), run: previous };
     return previous;
   }
+}
+
+/**
+ * A copy of a date, with its wall clock time moved a number of calendar days
+ */
+function shiftDays<T>(date: CronDate<T>, days: number): CronDate<T> {
+  const shifted = new CronDate<T>(date, date.tz);
+  if (days === 0) return shifted;
+  const moved = new Date(utcTime(date.year, date.month, date.day + days));
+  shifted.year = moved.getUTCFullYear();
+  shifted.month = moved.getUTCMonth();
+  shifted.day = moved.getUTCDate();
+  return shifted;
 }
 
 /**

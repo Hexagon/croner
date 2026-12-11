@@ -33,6 +33,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `dayOffset` moved each run by `dayOffset` × 24 hours instead of calendar days, so runs were an
+  hour off when the move crossed a DST change. Around a spring-forward day one day got two runs
+  and the next day none: `0 0 * * *` in `Europe/Stockholm` with `dayOffset: -1` ran at 00:00 and
+  23:00 on 29 March 2025, and not on 30 March. The job now runs at the same wall clock time,
+  `dayOffset` calendar days from the match, and the DST rules apply on the day it runs: a
+  fixed-time job in a gap runs at the end of the gap, interval jobs skip times in a gap, and a
+  repeated time runs once (fixed-time) or on both occurrences (interval). One-off dates move the
+  same way. `match()` still tests the pattern itself (#499).
 - Calling `schedule()` on a job that already had a pending timer (such as re-calling `schedule()`,
   calling `schedule(fn)` after `schedule()`, or calling `schedule()` inside the job callback)
   overwrote the stored timer handle without clearing the previous timer, leaking an uncancelable
