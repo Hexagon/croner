@@ -33,6 +33,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- An ISO 8601 string with a day past the end of its month was rolled over into the next month
+  instead of throwing: `new Cron("2026-02-30T09:00:00")` ran on 2 March, and a `startAt` of
+  `2026-04-31T00:00:00` became 1 May. The day is now checked against the length of its month, with
+  leap years, as RFC 3339 requires. A one-off job, `startAt`, `stopAt` and the date arguments of
+  `nextRun()`, `nextRuns()`, `previousRuns()`, `msToNext()` and `match()` now throw for such a
+  date, an iterator from `enumerate()` throws on its first `next()` or `peek()`, and
+  `Cron.validate()` reports it as invalid.
 - `dayOffset` moved each run by `dayOffset` × 24 hours instead of calendar days, so runs were an
   hour off when the move crossed a DST change. Around a spring-forward day one day got two runs
   and the next day none: `0 0 * * *` in `Europe/Stockholm` with `dayOffset: -1` ran at 00:00 and

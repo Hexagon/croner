@@ -71,6 +71,16 @@ function parseISOLocal(dtStr: string, tz?: string): { tp: TimePoint; ms: number 
     throw new Error("Invalid ISO8601 passed to timezone parser.");
   }
 
+  // Date.parse may accept a day up to 31 in any month and roll it over into the next month, as in
+  // 2026-02-30. The day must be within the length of its month (RFC 3339 section 5.7). Date.parse
+  // skips leading whitespace, so the check does too.
+  const date = /^\s*([+-]\d{6}|\d{4})-(\d{2})-(\d{2})/.exec(dtStr);
+  if (
+    date && Number(date[3]) > new Date(utcTime(Number(date[1]), Number(date[2]), 0)).getUTCDate()
+  ) {
+    throw new Error("Invalid ISO8601 passed to timezone parser.");
+  }
+
   // If date/time is specified in UTC or with a UTC offset, return time in UTC,
   // else return local time and include timezone identifier.
   // A TimePoint holds whole seconds, so the milliseconds are returned separately.
