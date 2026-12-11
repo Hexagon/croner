@@ -168,14 +168,16 @@ test("dayOffset should work across DST Spring Forward transition (America/New_Yo
   const march7 = new Date("2025-03-07T00:00:00Z");
   const runs = scheduler.nextRuns(3, march7);
 
-  // March 8 pattern match at 2:30 AM EST (07:30 UTC), offset -1 day = March 7 at 07:30 UTC
+  // March 8 pattern match, runs March 7 at 2:30 AM EST (07:30 UTC)
   assertEquals(runs[0]?.toISOString(), "2025-03-07T07:30:00.000Z");
 
-  // March 9 pattern would be at 2:30 AM (doesn't exist, runs after the gap at 3:00 AM EDT = 07:00 UTC), offset -1 day = March 8 at 07:00 UTC
-  assertEquals(runs[1]?.toISOString(), "2025-03-08T07:00:00.000Z");
+  // March 9 pattern match, runs March 8 at 2:30 AM EST (07:30 UTC). The gap is on the day of
+  // the match, not on the day of the run.
+  assertEquals(runs[1]?.toISOString(), "2025-03-08T07:30:00.000Z");
 
-  // March 10 pattern at 2:30 AM EDT (06:30 UTC), offset -1 day = March 9 at 06:30 UTC
-  assertEquals(runs[2]?.toISOString(), "2025-03-09T06:30:00.000Z");
+  // March 10 pattern match, runs March 9 at 2:30 AM, which doesn't exist: at the end of the gap,
+  // 3:00 AM EDT (07:00 UTC)
+  assertEquals(runs[2]?.toISOString(), "2025-03-09T07:00:00.000Z");
 });
 
 test("dayOffset should work across DST Fall Back transition (America/New_York)", function () {
@@ -190,11 +192,12 @@ test("dayOffset should work across DST Fall Back transition (America/New_York)",
   // November 1 pattern at 1:30 AM EDT (05:30 UTC), offset -1 day = October 31 at 05:30 UTC
   assertEquals(runs[0]?.toISOString(), "2025-10-31T05:30:00.000Z");
 
-  // November 2 pattern at 1:30 AM (first occurrence: EDT 05:30 UTC), offset -1 day = November 1 at 05:30 UTC
+  // November 2 pattern match, runs November 1 at 1:30 AM EDT (05:30 UTC)
   assertEquals(runs[1]?.toISOString(), "2025-11-01T05:30:00.000Z");
 
-  // November 3 pattern at 1:30 AM EST (06:30 UTC), offset -1 day = November 2 at 06:30 UTC
-  assertEquals(runs[2]?.toISOString(), "2025-11-02T06:30:00.000Z");
+  // November 3 pattern match, runs November 2 at 1:30 AM, which occurs twice: a fixed-time job
+  // runs on the first occurrence, EDT (05:30 UTC)
+  assertEquals(runs[2]?.toISOString(), "2025-11-02T05:30:00.000Z");
 });
 
 test("dayOffset should work across DST Spring Forward with positive offset", function () {
@@ -208,12 +211,12 @@ test("dayOffset should work across DST Spring Forward with positive offset", fun
   // March 28 pattern at 1:00 AM GMT (01:00 UTC), offset +1 day = March 29 at 01:00 UTC
   assertEquals(runs[0]?.toISOString(), "2025-03-29T01:00:00.000Z");
 
-  // March 29 pattern at 1:00 AM GMT (01:00 UTC), offset +1 day = March 30 at 01:00 UTC
-  // Note: March 30 at 1:00 AM doesn't exist, but we're offsetting the pattern match from March 29
+  // March 29 pattern match, runs March 30 at 1:00 AM, which doesn't exist: at the end of the
+  // gap, 2:00 AM BST (01:00 UTC)
   assertEquals(runs[1]?.toISOString(), "2025-03-30T01:00:00.000Z");
 
-  // March 30 pattern skipped to 2:00 AM BST (01:00 UTC), offset +1 day = March 31 at 01:00 UTC
-  assertEquals(runs[2]?.toISOString(), "2025-03-31T01:00:00.000Z");
+  // March 30 pattern match, runs March 31 at 1:00 AM BST (00:00 UTC)
+  assertEquals(runs[2]?.toISOString(), "2025-03-31T00:00:00.000Z");
 });
 
 test("dayOffset should work across DST Fall Back with positive offset", function () {
@@ -224,13 +227,14 @@ test("dayOffset should work across DST Fall Back with positive offset", function
   const oct25 = new Date("2025-10-25T00:00:00Z");
   const runs = scheduler.nextRuns(3, oct25);
 
-  // October 25 pattern at 1:00 AM BST (00:00 UTC), offset +1 day = October 26 at 00:00 UTC
+  // October 25 pattern match, runs October 26 at 1:00 AM, which occurs twice: on the first
+  // occurrence, BST (00:00 UTC)
   assertEquals(runs[0]?.toISOString(), "2025-10-26T00:00:00.000Z");
 
-  // October 26 pattern at 1:00 AM (first occurrence BST 00:00 UTC), offset +1 day = October 27 at 00:00 UTC
-  assertEquals(runs[1]?.toISOString(), "2025-10-27T00:00:00.000Z");
+  // October 26 pattern match, runs October 27 at 1:00 AM GMT (01:00 UTC)
+  assertEquals(runs[1]?.toISOString(), "2025-10-27T01:00:00.000Z");
 
-  // October 27 pattern at 1:00 AM GMT (01:00 UTC), offset +1 day = October 28 at 01:00 UTC
+  // October 27 pattern match, runs October 28 at 1:00 AM GMT (01:00 UTC)
   assertEquals(runs[2]?.toISOString(), "2025-10-28T01:00:00.000Z");
 });
 
@@ -243,8 +247,8 @@ test("dayOffset multiple days across DST transition", function () {
   const march8 = new Date("2025-03-08T00:00:00Z");
   const next = scheduler.nextRun(march8);
 
-  // March 11 pattern at 3:00 PM PDT (22:00 UTC), offset -3 days = March 8 at 22:00 UTC (2:00 PM PST)
-  assertEquals(next?.toISOString(), "2025-03-08T22:00:00.000Z");
+  // March 11 pattern match, runs March 8 at the same wall clock time, 3:00 PM PST (23:00 UTC)
+  assertEquals(next?.toISOString(), "2025-03-08T23:00:00.000Z");
 });
 
 test("dayOffset should maintain consistency across multiple DST transitions", function () {
@@ -318,5 +322,121 @@ test("dayOffset: startAt and stopAt limit the actual run time", function () {
   assertEquals(
     job.nextRuns(5, new Date("2025-01-01T00:00:00Z")).map((d) => d.toISOString()),
     ["2025-01-31T12:00:00.000Z", "2025-02-28T12:00:00.000Z"],
+  );
+});
+
+// Issue #499: dayOffset moves runs by calendar days, at the same wall clock time, and the DST
+// rules apply on the day the job runs
+const stockholm = (d: Date) =>
+  d.toLocaleString("sv-SE", { timeZone: "Europe/Stockholm", timeZoneName: "short" });
+
+test("dayOffset: same wall clock time on the run day across spring forward (#499)", function () {
+  const job = new Cron("0 0 * * *", { timezone: "Europe/Stockholm", dayOffset: -1 });
+  assertEquals(job.nextRuns(3, new Date("2025-03-28T11:00:00Z")).map(stockholm), [
+    "2025-03-29 0:00:00 CET",
+    "2025-03-30 0:00:00 CET",
+    "2025-03-31 0:00:00 CEST",
+  ]);
+  assertEquals(job.previousRuns(3, new Date("2025-03-31T12:00:00Z")).map(stockholm), [
+    "2025-03-31 0:00:00 CEST",
+    "2025-03-30 0:00:00 CET",
+    "2025-03-29 0:00:00 CET",
+  ]);
+});
+
+test("dayOffset: same wall clock time on the run day across fall back (#499)", function () {
+  const job = new Cron("0 0 * * *", { timezone: "Europe/Stockholm", dayOffset: -1 });
+  assertEquals(job.nextRuns(2, new Date("2025-10-25T10:00:00Z")).map(stockholm), [
+    "2025-10-26 0:00:00 CEST",
+    "2025-10-27 0:00:00 CET",
+  ]);
+});
+
+test("dayOffset: a fixed-time job in a gap on the run day runs at the end of the gap (#499)", function () {
+  const job = new Cron("30 2 * * *", { timezone: "Europe/Stockholm", dayOffset: -1 });
+  const runs = ["2025-03-29 2:30:00 CET", "2025-03-30 3:00:00 CEST", "2025-03-31 2:30:00 CEST"];
+  assertEquals(job.nextRuns(3, new Date("2025-03-28T11:00:00Z")).map(stockholm), runs);
+  assertEquals(
+    job.previousRuns(3, new Date("2025-04-01T00:00:00Z")).map(stockholm),
+    runs.slice().reverse(),
+  );
+});
+
+test("dayOffset: a fixed-time job on a repeated time on the run day runs once (#499)", function () {
+  const job = new Cron("30 2 * * *", { timezone: "Europe/Stockholm", dayOffset: 1 });
+  assertEquals(job.nextRuns(3, new Date("2025-10-25T00:00:00Z")).map(stockholm), [
+    "2025-10-25 2:30:00 CEST",
+    "2025-10-26 2:30:00 CEST",
+    "2025-10-27 2:30:00 CET",
+  ]);
+});
+
+test("dayOffset: an interval job runs on both occurrences of a repeated time on the run day (#499)", function () {
+  const job = new Cron("*/30 2 * * *", { timezone: "Europe/Stockholm", dayOffset: 1 });
+  const runs = [
+    "2025-10-26 2:00:00 CEST",
+    "2025-10-26 2:30:00 CEST",
+    "2025-10-26 2:00:00 CET",
+    "2025-10-26 2:30:00 CET",
+  ];
+  assertEquals(job.nextRuns(4, new Date("2025-10-25T23:00:00Z")).map(stockholm), runs);
+  assertEquals(
+    job.previousRuns(4, new Date("2025-10-26T02:00:00Z")).map(stockholm),
+    runs.slice().reverse(),
+  );
+});
+
+test("dayOffset: an interval job skips times in a gap on the run day (#499)", function () {
+  const job = new Cron("*/30 2 * * *", { timezone: "Europe/Stockholm", dayOffset: 1 });
+  assertEquals(job.nextRuns(3, new Date("2025-03-29T01:00:00Z")).map(stockholm), [
+    "2025-03-29 2:30:00 CET",
+    "2025-03-31 2:00:00 CEST",
+    "2025-03-31 2:30:00 CEST",
+  ]);
+});
+
+test("dayOffset: match() still tests the pattern itself (#499)", function () {
+  const job = new Cron("0 0 * * *", { timezone: "Europe/Stockholm", dayOffset: -1 });
+  assertEquals(job.match(new Date("2025-03-29T23:00:00Z")), true); // 2025-03-30 00:00 CET
+  assertEquals(job.match(new Date("2025-03-29T22:00:00Z")), false); // 2025-03-29 23:00 CET
+});
+
+test("dayOffset: a one-off date moves calendar days at the same wall clock time (#499)", function () {
+  const job = new Cron("2025-03-28T12:00:00", { timezone: "Europe/Stockholm", dayOffset: 3 });
+  assertEquals(
+    job.nextRun(new Date("2025-03-01T00:00:00Z")) &&
+      stockholm(job.nextRun(new Date("2025-03-01T00:00:00Z"))!),
+    "2025-03-31 12:00:00 CEST",
+  );
+  assertEquals(job.previousRuns(1, new Date("2025-04-01T00:00:00Z")).map(stockholm), [
+    "2025-03-31 12:00:00 CEST",
+  ]);
+
+  // A time that doesn't exist on the run day runs at the end of the gap
+  const gap = new Cron("2025-03-29T02:30:00", { timezone: "Europe/Stockholm", dayOffset: 1 });
+  assertEquals(gap.previousRuns(1, new Date("2025-04-01T00:00:00Z")).map(stockholm), [
+    "2025-03-30 3:00:00 CEST",
+  ]);
+});
+
+test("dayOffset: startAt and stopAt limit the actual run time across DST (#499)", function () {
+  const job = new Cron("0 0 * * *", {
+    timezone: "Europe/Stockholm",
+    dayOffset: -1,
+    startAt: "2025-03-30T00:00:00",
+    stopAt: "2025-04-01T00:00:00",
+  });
+  assertEquals(job.nextRuns(5, new Date("2025-03-01T00:00:00Z")).map(stockholm), [
+    "2025-03-30 0:00:00 CET",
+    "2025-03-31 0:00:00 CEST",
+  ]);
+});
+
+test("dayOffset: utcOffset moves calendar days at the same offset (#499)", function () {
+  const job = new Cron("0 0 12 1 3 *", { utcOffset: 60, dayOffset: -1 });
+  // Pattern match on March 1 2024 (leap year), runs February 29 at 12:00 +01:00
+  assertEquals(
+    job.nextRun(new Date("2024-01-01T00:00:00Z"))?.toISOString(),
+    "2024-02-29T11:00:00.000Z",
   );
 });
