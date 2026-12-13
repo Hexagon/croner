@@ -33,6 +33,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The Swedish `describe()` phrases wrote every step ordinal with ":e", so `0 */2 * * *` read "var
+  2:e timme". Ordinals ending in 1 or 2 now take ":a" (2:a, 21:a, 22:a), except 11:e and 12:e.
 - `dayOffset` moved each run by `dayOffset` × 24 hours instead of calendar days, so runs were an
   hour off when the move crossed a DST change. Around a spring-forward day one day got two runs
   and the next day none: `0 0 * * *` in `Europe/Stockholm` with `dayOffset: -1` ran at 00:00 and
