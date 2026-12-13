@@ -130,16 +130,32 @@ test("describe() - months and years", function () {
   assertEquals(describe("0 0 0 1 1 * */2"), "At 00:00, on day 1, in January, in every 2 years.");
 });
 
+test("describe() - swedish ordinal steps", function () {
+  // 1:a, 2:a, 3:e ... 11:e, 12:e ... 21:a, 22:a
+  assertEquals(describe("*/2 * * * *", {}, swedish), "Vid var 2:a minut.");
+  assertEquals(describe("*/3 * * * *", {}, swedish), "Vid var 3:e minut.");
+  assertEquals(describe("*/11 * * * *", {}, swedish), "Vid var 11:e minut.");
+  assertEquals(describe("*/12 * * * *", {}, swedish), "Vid var 12:e minut.");
+  assertEquals(describe("*/22 * * * *", {}, swedish), "Vid var 22:a minut.");
+  assertEquals(describe("*/21 * * * * *", {}, swedish), "Vid var 21:a sekund.");
+  assertEquals(describe("0 */2 * * *", {}, swedish), "Vid minut 0, var 2:a timme.");
+  assertEquals(describe("*/2 0 14 * * *", {}, swedish), "Klockan 14:00, var 2:a sekund.");
+  assertEquals(
+    describe("0 0 0 1 1 * */111", {}, swedish),
+    "Klockan 00:00, på dag 1, i januari, i var 111:e år.",
+  );
+});
+
 test("describe() - swedish", function () {
   assertEquals(describe("* 0 * * *", {}, swedish), "Varje minut under timme 0.");
   assertEquals(describe("* * 0,12 * * *", {}, swedish), "Varje sekund under timme 0 och 12.");
   assertEquals(
     describe("0 0 1 */2 *", {}, swedish),
-    "Klockan 00:00, på dag 1, i var 2:e månad.",
+    "Klockan 00:00, på dag 1, i var 2:a månad.",
   );
   assertEquals(
     describe("0 0 0 1 1 * */2", {}, swedish),
-    "Klockan 00:00, på dag 1, i januari, i var 2:e år.",
+    "Klockan 00:00, på dag 1, i januari, i var 2:a år.",
   );
   assertEquals(
     describe("0 12 * * 1-5", {}, swedish),
