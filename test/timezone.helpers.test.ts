@@ -96,6 +96,40 @@ test("fromTZISO keeps milliseconds", () => {
   );
 });
 
+test("fromTZISO throws on a day past the end of its month", () => {
+  // Not rolled over into the next month (2026-02-30 is not 2026-03-02)
+  assertThrows(() => fromTZISO("2026-02-30T09:00:00", "Etc/UTC"));
+  assertThrows(() => fromTZISO("2026-02-29T09:00:00", "Etc/UTC"));
+  assertThrows(() => fromTZISO("2026-04-31T00:00:00", "America/New_York"));
+  assertThrows(() => fromTZISO("2026-04-31T00:00:00"));
+  assertThrows(() => fromTZISO("2026-02-30T09:00:00Z"));
+  assertThrows(() => fromTZISO("2026-02-30T09:00:00+02:00"));
+  assertThrows(() => fromTZISO("2026-02-30", "Etc/UTC"));
+  assertThrows(() => fromTZISO("2026-06-31 12:00:00", "Etc/UTC"));
+  assertThrows(() => fromTZISO("2100-02-29T00:00:00Z"));
+  assertThrows(() => fromTZISO("0100-02-29T00:00:00Z"));
+  assertThrows(() => fromTZISO("+002026-02-30T09:00:00Z"));
+  assertThrows(() => fromTZISO("-000001-02-29T00:00:00Z"));
+  assertThrows(() => fromTZISO(" 2026-04-31 00:00:00", "Etc/UTC"));
+  assertThrows(() => fromTZISO("\t 2026-04-31"));
+  // Last days of months and leap days are still valid
+  assertEquals(fromTZISO("2024-02-29T09:00:00Z").toISOString(), "2024-02-29T09:00:00.000Z");
+  assertEquals(fromTZISO("2000-02-29T09:00:00Z").toISOString(), "2000-02-29T09:00:00.000Z");
+  assertEquals(fromTZISO("0000-02-29T00:00:00Z").toISOString(), "0000-02-29T00:00:00.000Z");
+  assertEquals(fromTZISO("-000004-02-29T00:00:00Z").toISOString(), "-000004-02-29T00:00:00.000Z");
+  assertEquals(
+    fromTZISO("2026-02-28T09:00:00", "Etc/UTC").toISOString(),
+    "2026-02-28T09:00:00.000Z",
+  );
+  assertEquals(
+    fromTZISO("2026-04-30T23:59:59", "Etc/UTC").toISOString(),
+    "2026-04-30T23:59:59.000Z",
+  );
+  assertEquals(fromTZISO("2026-12-31", "Etc/UTC").toISOString(), "2026-12-31T00:00:00.000Z");
+  // A string without a day is not checked
+  assertEquals(fromTZISO("2026-02T09:00:00Z").toISOString(), "2026-02-01T09:00:00.000Z");
+});
+
 test("fromTimezone wrapper produces same result as fromTZ", () => {
   const a = fromTimezone(2025, 1, 15, 7, 34, 56, "America/New_York");
   const b = fromTZ(createTimePoint(2025, 1, 15, 7, 34, 56, "America/New_York"));

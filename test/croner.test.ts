@@ -639,6 +639,19 @@ test("Invalid ISO 8601 UTC string should throw", function () {
   });
 });
 
+test("ISO 8601 string with a day past the end of its month should throw", function () {
+  assertThrows(() => new Cron("2026-02-30T09:00:00", { timezone: "UTC", paused: true }));
+  assertThrows(() => new Cron("2026-02-29T09:00:00", { paused: true }));
+  assertThrows(() => new Cron("2026-11-31T09:00:00Z", { paused: true }));
+  assertThrows(() => new Cron("2026-09-31T09:00:00", { utcOffset: 120, paused: true }));
+  // Last days of months are still valid
+  const leapDay = new Cron("2028-02-29T09:00:00", { timezone: "UTC", paused: true });
+  assertEquals(
+    leapDay.nextRun(new Date("2028-01-01T00:00:00Z"))?.toISOString(),
+    "2028-02-29T09:00:00.000Z",
+  );
+});
+
 test("Weekday pattern should return correct weekdays", function () {
   let nextRuns = new Cron("0 0 0 * * 5,6").nextRuns(10, "2022-02-17T00:00:00");
   assertEquals(nextRuns[0].getFullYear(), 2022);

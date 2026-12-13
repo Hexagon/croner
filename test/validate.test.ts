@@ -240,6 +240,12 @@ const invalidCases: InvalidCase[] = [
     errorClass: Error,
     message: "Invalid ISO8601 passed to timezone parser.",
   },
+  {
+    pattern: "2026-02-30T09:00:00",
+    options: { timezone: "UTC" },
+    errorClass: Error,
+    message: "Invalid ISO8601 passed to timezone parser.",
+  },
   // Options that change what is valid
   {
     pattern: "0 * * * * *",
