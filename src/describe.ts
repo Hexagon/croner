@@ -147,19 +147,26 @@ export const english: CronDescribeLanguage = {
 };
 
 /**
+ * A Swedish ordinal number, "2:a" or "3:e". Numbers ending in 1 or 2 take ":a" (första, andra),
+ * except 11 and 12 (elfte, tolfte).
+ */
+const swedishOrdinal = (n: number) =>
+  `${n}:${(n % 10 === 1 || n % 10 === 2) && n % 100 !== 11 && n % 100 !== 12 ? "a" : "e"}`;
+
+/**
  * Swedish phrases for `describe()`.
  */
 export const swedish: CronDescribeLanguage = {
   everyMinute: "Varje minut",
   everySecond: "Varje sekund",
-  everyXMinutes: (s) => `var ${s}:e minut`,
-  everyXSeconds: (s) => `var ${s}:e sekund`,
-  everyXHours: (s) => `var ${s}:e timme`,
-  everyXMonths: (s) => `var ${s}:e månad`,
-  everyXYears: (s) => `var ${s}:e år`,
+  everyXMinutes: (s) => `var ${swedishOrdinal(s)} minut`,
+  everyXSeconds: (s) => `var ${swedishOrdinal(s)} sekund`,
+  everyXHours: (s) => `var ${swedishOrdinal(s)} timme`,
+  everyXMonths: (s) => `var ${swedishOrdinal(s)} månad`,
+  everyXYears: (s) => `var ${swedishOrdinal(s)} år`,
   timeOfDay: english.timeOfDay,
   atTime: (t) => `Klockan ${t}`,
-  atTimeAndEveryXSeconds: (t, s) => `Klockan ${t}, var ${s}:e sekund`,
+  atTimeAndEveryXSeconds: (t, s) => `Klockan ${t}, var ${swedishOrdinal(s)} sekund`,
   atTimeAtSecond: (t, s) => `Klockan ${t}, på sekund ${s}`,
   atPhrase: (p) => `Vid ${p}`,
   onPhrase: (p) => `på ${p}`,
