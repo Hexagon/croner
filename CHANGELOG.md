@@ -33,6 +33,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `nextRun()`, `nextRuns()`, `enumerate()` and the scheduler found no run in year 3000 or later
+  for a pattern without a year field: `0 0 1 1 *` returned `null` from June 2999, while
+  `previousRuns()`, `match()` and a pattern with a year field work up to year 9999. Years 1-9999
+  are supported. A search without a year field still ends 400 years after the reference.
 - The Swedish `describe()` phrases wrote every step ordinal with ":e", so `0 */2 * * *` read "var
   2:e timme". Ordinals ending in 1 or 2 now take ":a" (2:a, 21:a, 22:a), except 11:e and 12:e.
 - An ISO 8601 string with a day past the end of its month was rolled over into the next month

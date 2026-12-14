@@ -960,7 +960,11 @@ class Cron<T = undefined> {
     if (!inclusive || !candidate.match(pattern, this.options)) {
       candidate = step(candidate, hasPreviousRun);
     }
+    // Without a year field, the pattern repeats with the calendar every 400 years, so a forward
+    // walk whose matches all fall in a DST gap ends 400 years after it starts
+    const startYear = start.year;
     while (candidate) {
+      if (direction === 1 && pattern.starYear && candidate.year - startYear > 400) return null;
       const runAt = this._runAt(candidate, referenceMs, direction);
       if (runAt) return new CronDate<T>(runAt, this.getTz());
       candidate = step(candidate, false);
