@@ -1,0 +1,132 @@
+name: Release
+
+# Push a tag to release, from dev or master: `git tag 11.2.0 && git push origin 11.2.0`.
+#
+# - check: the tag is the version in package.json and deno.json, and CHANGELOG.md has a section for it
+#   (see .github/release-notes.sh);
+# - release: a GitHub release with notes from CHANGELOG.md and the pull requests since the previous release. A tag
+#   with a suffix (11.2.0-dev.1) is a pre-release. A release already made by hand keeps its text after these notes;
+# - npm: `npm publish`, with the `dev` dist-tag for a pre-release (trusted publishing, configured for this file);
+# - jsr: stable releases only.
+#
+# Everything runs in this workflow, because a release created with GITHUB_TOKEN starts no other workflows. Run it by
+# hand with a tag (Actions → Release → Run workflow) to redo a release: steps already done (the version on npm or
+# JSR) are skipped, and the notes are written again.
+on:
+  push:
+    tags: ["[0-9]+.[0-9]+.[0-9]+*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The tag to release, e.g. 11.2.0 or 11.2.0-dev.1"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          fetch-depth: 0 # all tags, to find the previous release
+      - id: v
+        name: Version and release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${TAG#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$(case "$version" in *-*) echo true ;; *) echo false ;; esac)" >> "$GITHUB_OUTPUT"
+          {
+            echo "<!-- release-notes: from CHANGELOG.md -->"
+            bash .github/release-notes.sh "$TAG"
+            echo "<!-- /release-notes -->"
+          } > notes.md
+          cat notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notes
+          path: notes.md
+
+  release:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: notes
+      - name: Create or update the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.check.outputs.version }}
+          PRERELEASE: ${{ needs.check.outputs.prerelease }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            # Keep what was written by hand, without our notes from an earlier run.
+            gh release view "$TAG" --json body --jq .body \
+              | awk '/^<!-- release-notes: / { skip = 1 } !skip { print } /^<!-- \/release-notes -->/ { skip = 0 }' \
+              | sed '/./,$!d' > earlier.md
+            if [ -s earlier.md ]; then
+              { echo; cat earlier.md; } >> notes.md
+            fi
+            gh release edit "$TAG" --notes-file notes.md --prerelease="$PRERELEASE"
+          elif [ "$PRERELEASE" = true ]; then
+            gh release create "$TAG" --verify-tag --title "$VERSION" --notes-file notes.md --prerelease
+          else
+            gh release create "$TAG" --verify-tag --title "$VERSION" --notes-file notes.md --latest
+          fi
+
+  npm:
+    needs: [check, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26.x"
+          registry-url: "https://registry.npmjs.org"
+      - name: Already on npm?
+        id: published
+        run: echo "done=$([ "$(npm view "croner@$VERSION" version 2> /dev/null)" = "$VERSION" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - if: steps.published.outputs.done != 'true'
+        run: npm install
+      - if: steps.published.outputs.done != 'true'
+        run: npm run build # checks versions, type checks and runs the tests too
+      - if: steps.published.outputs.done != 'true'
+        run: npm publish --tag ${{ needs.check.outputs.prerelease == 'true' && 'dev' || 'latest' }}
+
+  jsr:
+    needs: [check, release]
+    if: needs.check.outputs.prerelease != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # JSR publishing from GitHub Actions
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - name: Publish (skipped by JSR if this version is already there)
+        run: npx jsr publish
