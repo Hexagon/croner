@@ -91,6 +91,16 @@ CI (`.github/workflows/test.yml`) runs the test suite on Node.js 18/20/22/24/26,
 - Verify with `npm run check-version`. It fails on mismatch, and runs in CI and in `npm run build`.
 - When bumping the version, also update version references in `README.md` (the JSR import and the jsDelivr CDN URL), and add/adjust the entry in `CHANGELOG.md`.
 
+### Releasing
+
+Releases are made on GitHub, with tags without a `v` (`11.2.0`, or `11.2.0-dev.1` for a pre-release). Publishing the release publishes to npm (`npm.yml`, or `npm-prerelease.yml` with the `dev` tag) and, for stable releases, to JSR (`jsr.yml`).
+
+The release notes are written by `.github/workflows/release-notes.yml` (with `.github/release-notes.sh`) from `CHANGELOG.md`, followed by the pull requests and new contributors since the previous release. Text written by hand in the release is kept after them. So, before tagging:
+
+- The version in `package.json` and `deno.json` must be the tag, or the workflow fails.
+- A stable release needs a `## [x.y.z] - <date>` section: rename `## [Unreleased]` to it. A pre-release uses `## [x.y.z-dev.n]` if there is one, otherwise `## [Unreleased]`, so it can stay as it is.
+- Preview the notes with `GH_TOKEN=$(gh auth token) .github/release-notes.sh <tag>` (needs the tag locally; without `GH_TOKEN` only the compare link is added).
+
 ### Full Build
 
 Before submitting a PR, run the full build to ensure all checks pass:
