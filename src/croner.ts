@@ -641,11 +641,12 @@ class Cron<T = undefined> {
     if (previousRun && previousRun.getTime() > currentTime.getTime()) previousRun = undefined;
     const target = this._nextTarget(previousRun, currentTime);
 
-    // Get actual ms to next run, bail out early if any of them is null (no next run). Wait for the
-    // target while it is ahead: with interval, the next run counted from now moves forward on each
-    // early wakeup, so a wait capped at maxDelay would never reach a target further away.
-    // A target that has passed, as when paused or blocked, waits for the next run from now.
-    const next = target && target.getTime() > currentTime.getTime()
+    // Get actual ms to next run, bail out early if any of them is null (no next run). Without
+    // startAt, wait for the target while it is ahead: with interval, the next run counted from now
+    // moves forward on each early wakeup, so a wait capped at maxDelay would never reach a target
+    // further away. With startAt, the next run is on the startAt grid, which a late run does not
+    // move. A target that has passed, as when paused or blocked, waits for the next run from now.
+    const next = target && !this._startAt && target.getTime() > currentTime.getTime()
       ? target
       : this._nextTarget(undefined, currentTime);
     let waitMs = next ? next.getTime() - currentTime.getTime() : null;
