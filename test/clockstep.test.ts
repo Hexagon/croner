@@ -299,3 +299,28 @@ test("a non-protected job uses consistent timer and target after a backward cloc
     job.stop();
   }
 });
+
+test("an interval longer than maxDelay fires at the scheduled interval", () => {
+  const initialTime = Date.UTC(2026, 0, 1);
+  const clock = useClock(initialTime);
+  const fired: number[] = [];
+  const job = new Cron("* * * * * *", { interval: 31, timezone: "UTC" });
+
+  try {
+    job.schedule(() => {
+      fired.push(Date.now() - initialTime);
+    });
+
+    let handled = 0;
+    while (Date.now() < initialTime + 100_000 && handled < clock.timeouts.length) {
+      const timer = clock.timeouts[handled++];
+      clock.setNow(Date.now() + timer.delay);
+      timer.callback();
+    }
+
+    assertEquals(fired, [1_000, 32_000, 63_000, 94_000]);
+  } finally {
+    clock.restore();
+    job.stop();
+  }
+});

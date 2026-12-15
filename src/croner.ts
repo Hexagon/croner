@@ -653,6 +653,13 @@ class Cron<T = undefined> {
       return this;
     }
 
+    // If the timer woke early because a long wait was capped at maxDelay, wait only
+    // for the remaining time to the original target instead of recalculating it from now.
+    const targetWaitMs = target.getTime() - currentTime.getTime();
+    if (targetWaitMs > 0 && targetWaitMs < waitMs) {
+      waitMs = targetWaitMs;
+    }
+
     // setTimeout cant handle more than Math.pow(2, 32 - 1) - 1 ms
     if (waitMs > maxDelay) {
       waitMs = maxDelay;

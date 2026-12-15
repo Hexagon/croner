@@ -95,6 +95,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   pattern, "day: 32" and "month: 13". So do a nearest weekday (`32W` said "nearestWeekdays: 31",
   now "day: 32W") and day-of-week with `alternativeWeekdays` (`8` said "dayOfWeek: 7"). A nearest
   weekday that is not a number (`0 0 W * *`) said "nearestWeekdays is not a number", now "day".
+- With an `interval` longer than 30 seconds, the capped wait woke early and rescheduled the next
+  run from the current time, so runs happened at the next multiple of 30 seconds instead of the
+  requested interval (31 seconds became 60). The timer now waits only the remaining time to the
+  scheduled target (#510).
 
 ## [11.1.0] - 2026-12-06
 
