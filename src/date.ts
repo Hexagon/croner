@@ -693,9 +693,9 @@ class CronDate<T = undefined> {
     if (doing >= RecursionSteps.length) {
       return this;
 
-      // ... or out of bounds ?
-      // Use a higher limit when year constraints exist, lower limit otherwise for performance
-    } else if (pattern.starYear ? this.year >= 3000 : this.year >= 10000) {
+      // ... or out of bounds ? Years 1-9999 are supported. Without a year field, recurse() ends
+      // a search 400 years after it starts
+    } else if (this.year >= 10000) {
       return null;
 
       // ... oh, go to next part then
@@ -710,7 +710,7 @@ class CronDate<T = undefined> {
    * @param pattern The pattern used to increment the current date.
    * @param options Cron options used for incrementing.
    * @param hasPreviousRun True if there was a previous run, false otherwise. This is used to determine whether to apply the minimum interval.
-   * @returns This CronDate instance for chaining, or null if incrementing was not possible (e.g., reached year 3000 limit).
+   * @returns This CronDate instance for chaining, or null if incrementing was not possible (e.g., reached year 10000).
    */
   public increment(
     pattern: CronPattern,
