@@ -129,20 +129,27 @@ test("rearming selects the interval cursor using the fresh clock", () => {
 
 /**
  * Schedules a job on a fake clock starting at `startTime`, follows the armed timers, and
- * returns when the job first runs, or null if it doesn't run before `untilTime`.
+ * returns when the job runs, until it has run `count` times or the clock passes `untilTime`.
+ * The first timer fires `lateMs` late, as when the event loop was blocked.
  */
-function firstRunAt(job: Cron, startTime: number, untilTime: number): number | null {
+function runTimes(
+  job: Cron,
+  startTime: number,
+  untilTime: number,
+  count: number,
+  lateMs = 0,
+): number[] {
   const clock = useClock(startTime);
   let now = startTime;
-  let firedAt: number | null = null;
+  const runs: number[] = [];
   try {
     job.schedule(() => {
-      firedAt ??= now;
+      runs.push(now);
     });
     let handled = 0;
-    while (firedAt === null && now <= untilTime && clock.timeouts.length > handled) {
+    while (runs.length < count && now <= untilTime && clock.timeouts.length > handled) {
       const timer = clock.timeouts[handled++];
-      now += timer.delay;
+      now += timer.delay + (handled === 1 ? lateMs : 0);
       clock.setNow(now);
       timer.callback();
     }
@@ -150,7 +157,15 @@ function firstRunAt(job: Cron, startTime: number, untilTime: number): number | n
     clock.restore();
     job.stop();
   }
-  return firedAt;
+  return runs;
+}
+
+/**
+ * When a job first runs on a fake clock, or null if it doesn't run before `untilTime`.
+ * See runTimes.
+ */
+function firstRunAt(job: Cron, startTime: number, untilTime: number): number | null {
+  return runTimes(job, startTime, untilTime, 1)[0] ?? null;
 }
 
 for (
@@ -298,4 +313,29 @@ test("a non-protected job uses consistent timer and target after a backward cloc
     clock.restore();
     job.stop();
   }
+});
+
+for (const interval of [20, 30, 31, 45, 75]) {
+  test(`interval ${interval} runs ${interval} seconds apart`, () => {
+    // Timers wait at most 30 seconds (see maxDelay in src/croner.ts). The first run is not
+    // delayed by the interval, so it is the first match, 00:00:01, with or without startAt.
+    const initialTime = Date.UTC(2025, 0, 1);
+    for (const startAt of [undefined, new Date(initialTime + 1000)]) {
+      const job = new Cron("* * * * * *", { interval, startAt });
+      const runs = runTimes(job, initialTime, initialTime + 10 * interval * 1000, 4);
+      assertEquals(
+        runs.map((run) => (run - initialTime) / 1000),
+        [1, 1 + interval, 1 + 2 * interval, 1 + 3 * interval],
+      );
+    }
+  });
+}
+
+test("interval with startAt returns to the startAt grid after a late run", () => {
+  // The runs are due at 00:00:01, 00:00:06, 00:00:11 and so on. The first run is a second late,
+  // which skips 00:00:06, and the next runs are on the grid, not counted from the late run.
+  const initialTime = Date.UTC(2025, 0, 1);
+  const job = new Cron("* * * * * *", { interval: 5, startAt: new Date(initialTime + 1000) });
+  const runs = runTimes(job, initialTime, initialTime + 60_000, 4, 1000);
+  assertEquals(runs.map((run) => (run - initialTime) / 1000), [2, 11, 16, 21]);
 });
