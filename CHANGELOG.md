@@ -33,6 +33,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A scheduled job with an `interval` longer than 30 seconds and no `startAt` ran late, at the
+  first 30-second timer wakeup after its run time: `interval: 31` or `45` ran every 60 seconds,
+  and `interval: 75` every 90, while `nextRuns()` showed the right times. The timer waits at most
+  30 seconds, and on each early wakeup the wait was counted again from the current time instead
+  of from the previous run. The job now waits for the run counted from the previous run (#510).
 - `nextRun()`, `nextRuns()`, `enumerate()` and the scheduler found no run in year 3000 or later
   for a pattern without a year field: `0 0 1 1 *` returned `null` from June 2999, while
   `previousRuns()`, `match()` and a pattern with a year field work up to year 9999. Years 1-9999

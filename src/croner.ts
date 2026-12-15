@@ -634,16 +634,21 @@ class Cron<T = undefined> {
     // Cancel any existing timer before arming a new one
     this._clearTimeout();
 
-    // Get actual ms to next run, bail out early if any of them is null (no next run)
-    const currentTime = now ?? new Date();
-    const next = this._nextTarget(undefined, currentTime);
-    let waitMs = next ? next.getTime() - currentTime.getTime() : null;
-
     // Get the target date based on previous run. If the clock has stepped backward
     // (currentRun > now), use the current time instead, so target and waitMs agree.
+    const currentTime = now ?? new Date();
     let previousRun = this._states.currentRun;
     if (previousRun && previousRun.getTime() > currentTime.getTime()) previousRun = undefined;
     const target = this._nextTarget(previousRun, currentTime);
+
+    // Get actual ms to next run, bail out early if any of them is null (no next run). Wait for the
+    // target while it is ahead: with interval, the next run counted from now moves forward on each
+    // early wakeup, so a wait capped at maxDelay would never reach a target further away.
+    // A target that has passed, as when paused or blocked, waits for the next run from now.
+    const next = target && target.getTime() > currentTime.getTime()
+      ? target
+      : this._nextTarget(undefined, currentTime);
+    let waitMs = next ? next.getTime() - currentTime.getTime() : null;
 
     // isNaN added to prevent infinite loop
     if (waitMs === null || isNaN(waitMs) || target === null) {

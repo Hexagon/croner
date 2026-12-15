@@ -129,18 +129,18 @@ test("rearming selects the interval cursor using the fresh clock", () => {
 
 /**
  * Schedules a job on a fake clock starting at `startTime`, follows the armed timers, and
- * returns when the job first runs, or null if it doesn't run before `untilTime`.
+ * returns when the job runs, until it has run `count` times or the clock passes `untilTime`.
  */
-function firstRunAt(job: Cron, startTime: number, untilTime: number): number | null {
+function runTimes(job: Cron, startTime: number, untilTime: number, count: number): number[] {
   const clock = useClock(startTime);
   let now = startTime;
-  let firedAt: number | null = null;
+  const runs: number[] = [];
   try {
     job.schedule(() => {
-      firedAt ??= now;
+      runs.push(now);
     });
     let handled = 0;
-    while (firedAt === null && now <= untilTime && clock.timeouts.length > handled) {
+    while (runs.length < count && now <= untilTime && clock.timeouts.length > handled) {
       const timer = clock.timeouts[handled++];
       now += timer.delay;
       clock.setNow(now);
@@ -150,7 +150,15 @@ function firstRunAt(job: Cron, startTime: number, untilTime: number): number | n
     clock.restore();
     job.stop();
   }
-  return firedAt;
+  return runs;
+}
+
+/**
+ * When a job first runs on a fake clock, or null if it doesn't run before `untilTime`.
+ * See runTimes.
+ */
+function firstRunAt(job: Cron, startTime: number, untilTime: number): number | null {
+  return runTimes(job, startTime, untilTime, 1)[0] ?? null;
 }
 
 for (
@@ -299,3 +307,17 @@ test("a non-protected job uses consistent timer and target after a backward cloc
     job.stop();
   }
 });
+
+for (const interval of [20, 30, 31, 45, 75]) {
+  test(`interval ${interval} runs ${interval} seconds apart`, () => {
+    // Timers wait at most 30 seconds (see maxDelay in src/croner.ts). The first run is not
+    // delayed by the interval, so it is the first match, 00:00:01.
+    const initialTime = Date.UTC(2025, 0, 1);
+    const job = new Cron("* * * * * *", { interval });
+    const runs = runTimes(job, initialTime, initialTime + 10 * interval * 1000, 4);
+    assertEquals(
+      runs.map((run) => (run - initialTime) / 1000),
+      [1, 1 + interval, 1 + 2 * interval, 1 + 3 * interval],
+    );
+  });
+}
