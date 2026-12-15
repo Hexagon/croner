@@ -66,11 +66,15 @@ printf '%s\n' "$notes"
 if [ -n "${GH_TOKEN:-}" ]; then
   args=(-f tag_name="$tag")
   [ -n "$previous" ] && args+=(-f previous_tag_name="$previous")
-  generated=$(gh api "repos/$repo/releases/generate-notes" "${args[@]}" --jq .body)
-  # Its "What's Changed" list, new contributors and full changelog link, with our heading level.
-  echo
-  printf '%s\n' "$generated" | sed "s/^## What's Changed$/## Pull requests/"
-elif [ -n "$previous" ]; then
+  if generated=$(gh api "repos/$repo/releases/generate-notes" "${args[@]}" --jq .body); then
+    # Its "What's Changed" list, new contributors and full changelog link, with our heading level.
+    echo
+    printf '%s\n' "$generated" | sed "s/^## What's Changed$/## Pull requests/"
+    exit 0
+  fi
+  echo "::warning::GitHub's generated notes failed, only the compare link is added" >&2
+fi
+if [ -n "$previous" ]; then
   echo
   echo "**Full changelog:** https://github.com/$repo/compare/$previous...$tag"
 fi
