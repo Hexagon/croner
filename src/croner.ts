@@ -227,6 +227,14 @@ class Cron<T = undefined> {
   }
 
   /**
+   * Whether a one-off run is before startAt. A one-off date is an exact instant, so it is
+   * compared with startAt as given, see _startAtRoundingMs.
+   */
+  private _isBeforeStartAt(onceMs: number, startAt: CronDate<T> | undefined): boolean {
+    return !!startAt && onceMs < startAt.getTime() - this._startAtRoundingMs;
+  }
+
+  /**
    * Check a pattern without creating a job. The pattern string and options are read as `new Cron()`
    * reads them, so a string with a `:` is an ISO 8601 date. The timezone is checked too, which
    * `new Cron()` only does at the first run. Never throws, and leaves `scheduledJobs` as it is.
@@ -820,7 +828,7 @@ class Cron<T = undefined> {
       const onceMs = onceRun.getTime();
       const pastMs = referenceMs - onceMs;
       if (
-        (startAt && onceMs < startAt.getTime() - this._startAtRoundingMs) ||
+        this._isBeforeStartAt(onceMs, startAt) ||
         (this._states.currentRun && onceMs <= this._states.currentRun.getTime()) ||
         (isEnumerating ? pastMs >= 0 : pastMs > 1000 && !this.options.allowPast)
       ) {
@@ -854,10 +862,14 @@ class Cron<T = undefined> {
       referenceMs = bounds.stopAt.getTime();
     }
 
-    // For one-off schedules, check if the scheduled time is before the reference
+    // For one-off schedules, check if the scheduled time is before the reference. A one-off date
+    // before startAt never runs, see _next
     const onceRun = this._onceRun();
     if (onceRun) {
-      return onceRun.getTime() < referenceMs ? onceRun : null;
+      const onceMs = onceRun.getTime();
+      return !this._isBeforeStartAt(onceMs, bounds.startAt) && onceMs < referenceMs
+        ? onceRun
+        : null;
     }
 
     const previousRun = this._findOccurrence(referenceMs, -1);
