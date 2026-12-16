@@ -236,6 +236,45 @@ test("previousRuns() with one-off schedule returns nothing if after reference", 
   assertEquals(runs.length, 0);
 });
 
+test("previousRuns() with one-off schedule returns nothing if before startAt", () => {
+  const job = new Cron("2026-01-01T00:00:00Z", { paused: true, startAt: "2026-02-01T00:00:00Z" });
+
+  // The job never runs, as nextRun() says
+  assertEquals(job.nextRun(new Date("2025-12-01T00:00:00Z")), null);
+  assertEquals(job.previousRuns(1, new Date("2026-06-01T00:00:00Z")), []);
+
+  // With dayOffset, the run is on startAt
+  const shifted = new Cron("2026-01-01T00:00:00Z", {
+    paused: true,
+    startAt: "2026-02-01T00:00:00Z",
+    timezone: "Etc/UTC",
+    dayOffset: 31,
+  });
+  assertEquals(
+    shifted.nextRun(new Date("2025-12-01T00:00:00Z"))?.toISOString(),
+    "2026-02-01T00:00:00.000Z",
+  );
+  assertEquals(
+    shifted.previousRuns(1, new Date("2026-06-01T00:00:00Z")).map((d) => d.toISOString()),
+    ["2026-02-01T00:00:00.000Z"],
+  );
+});
+
+test("previousRuns() with one-off schedule in the same second as startAt", () => {
+  const reference = new Date("2026-06-11T00:00:00Z");
+  for (const tz of [{}, { utcOffset: 60 }]) {
+    for (const startAt of ["2026-06-10T12:00:00.300Z", new Date("2026-06-10T12:00:00.300Z")]) {
+      const label = `${JSON.stringify(tz)} ${String(startAt)}`;
+      const previous = (date: string) =>
+        new Cron(date, { ...tz, paused: true, startAt }).previousRuns(1, reference)
+          .map((d) => d.toISOString());
+      assertEquals(previous("2026-06-10T12:00:00.700Z"), ["2026-06-10T12:00:00.700Z"], label);
+      assertEquals(previous("2026-06-10T12:00:00.300Z"), ["2026-06-10T12:00:00.300Z"], label);
+      assertEquals(previous("2026-06-10T12:00:00.299Z"), [], label);
+    }
+  }
+});
+
 test("previousRuns() should work when the matching months are shorter than 31 days", () => {
   const referenceDate = new Date("2026-10-16T12:00:00Z");
 

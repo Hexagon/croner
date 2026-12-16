@@ -38,6 +38,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and `interval: 75` every 90, while `nextRuns()` showed the right times. The timer waits at most
   30 seconds, and on each early wakeup the wait was counted again from the current time instead
   of from the previous run. The job now waits for the run counted from the previous run (#510).
+- `previousRuns()` listed the date of a one-off job before `startAt`, although the job never runs
+  and `nextRun()` returns `null` for it. Such a date is now left out of `previousRuns()`.
 - `nextRun()`, `nextRuns()`, `enumerate()` and the scheduler found no run in year 3000 or later
   for a pattern without a year field: `0 0 1 1 *` returned `null` from June 2999, while
   `previousRuns()`, `match()` and a pattern with a year field work up to year 9999. Years 1-9999
