@@ -315,6 +315,39 @@ test("a non-protected job uses consistent timer and target after a backward cloc
   }
 });
 
+for (
+  const { pattern, interval, skipped, expected } of [
+    { pattern: "0 * * * * *", interval: 0, skipped: 120, expected: [60, 180] },
+    { pattern: "0,45 * * * * *", interval: 45, skipped: 105, expected: [45, 165] },
+  ]
+) {
+  test(`resuming ${pattern} after a skipped run waits for the next match`, () => {
+    const start = Date.UTC(2025, 0, 1);
+    const clock = useClock(start);
+    const job = new Cron(pattern, { interval, timezone: "UTC" });
+    const runs: number[] = [];
+    let elapsed = 0;
+
+    try {
+      job.schedule(() => {
+        runs.push(elapsed);
+      });
+      for (const timer of clock.timeouts) {
+        elapsed += timer.delay / 1000;
+        if (elapsed > expected[1]) break;
+        clock.setNow(start + elapsed * 1000);
+        if (elapsed === skipped) job.pause();
+        timer.callback();
+        if (elapsed === skipped) job.resume();
+      }
+      assertEquals(runs, expected);
+    } finally {
+      clock.restore();
+      job.stop();
+    }
+  });
+}
+
 for (const interval of [20, 30, 31, 45, 75]) {
   test(`interval ${interval} runs ${interval} seconds apart`, () => {
     // Timers wait at most 30 seconds (see maxDelay in src/croner.ts). The first run is not
@@ -338,4 +371,13 @@ test("interval with startAt returns to the startAt grid after a late run", () =>
   const job = new Cron("* * * * * *", { interval: 5, startAt: new Date(initialTime + 1000) });
   const runs = runTimes(job, initialTime, initialTime + 60_000, 4, 1000);
   assertEquals(runs.map((run) => (run - initialTime) / 1000), [2, 11, 16, 21]);
+});
+
+test("a late run skips the next startAt match even across capped waits", () => {
+  // Starting at second 2 leaves only 44 seconds until the match at 46. The next one is at 91,
+  // so the timer waking up at 76 must not trigger the job.
+  const initialTime = Date.UTC(2025, 0, 1);
+  const job = new Cron("* * * * * *", { interval: 45, startAt: new Date(initialTime + 1000) });
+  const runs = runTimes(job, initialTime, initialTime + 180_000, 3, 1000);
+  assertEquals(runs.map((run) => (run - initialTime) / 1000), [2, 91, 136]);
 });

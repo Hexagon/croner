@@ -33,6 +33,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A job paused or blocked by `protect` over a scheduled run could fire off-pattern when the
+  timer woke up 30 seconds later. This could also happen after a late run with `startAt` and
+  `interval`. The timer now checks both the next match and the minimum interval (#513).
 - A scheduled job with an `interval` longer than 30 seconds and no `startAt` ran late, at the
   first 30-second timer wakeup after its run time: `interval: 31` or `45` ran every 60 seconds,
   and `interval: 75` every 90, while `nextRuns()` showed the right times. The timer waits at most
