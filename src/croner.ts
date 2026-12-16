@@ -619,7 +619,7 @@ class Cron<T = undefined> {
     return this._schedule(func);
   }
 
-  private _schedule(func?: CronCallback<T>, now?: Date): Cron<T> {
+  private _schedule(func?: CronCallback<T>, now?: Date, pending?: Date): Cron<T> {
     // If a function is already scheduled, bail out
     if (func && this.fn) {
       throw new Error(
@@ -639,7 +639,13 @@ class Cron<T = undefined> {
     const currentTime = now ?? new Date();
     let previousRun = this._states.currentRun;
     if (previousRun && previousRun.getTime() > currentTime.getTime()) previousRun = undefined;
-    const target = this._nextTarget(previousRun, currentTime);
+    let target = this._nextTarget(previousRun, currentTime);
+
+    // After a skipped run, keep its replacement across capped waits. Recalculating the
+    // interval from each wakeup would keep pushing the replacement into the future.
+    if (target && target <= currentTime && pending && pending > currentTime) {
+      target = pending;
+    }
 
     // Get actual ms to next run, bail out early if any of them is null (no next run). Without
     // startAt, wait for the target while it is ahead: with interval, the next run counted from now
@@ -649,16 +655,14 @@ class Cron<T = undefined> {
     const next = target && !this._startAt && target.getTime() > currentTime.getTime()
       ? target
       : this._nextTarget(undefined, currentTime);
-    let waitMs = next ? next.getTime() - currentTime.getTime() : null;
-
-    // isNaN added to prevent infinite loop
-    if (waitMs === null || isNaN(waitMs) || target === null) {
+    if (target === null || next === null || isNaN(next.getTime())) {
       if (this.fn !== undefined) {
         this.stop();
       }
       return this;
     }
 
+    let waitMs = next.getTime() - currentTime.getTime();
     // setTimeout cant handle more than Math.pow(2, 32 - 1) - 1 ms
     if (waitMs > maxDelay) {
       waitMs = maxDelay;
@@ -674,7 +678,10 @@ class Cron<T = undefined> {
     // Start the timer loop
     // _checkTrigger will either call _trigger (if it's time, croner isn't paused and whatever),
     // or recurse back to this function to wait for next trigger
-    this._states.currentTimeout = setTimeout(() => this._checkTrigger(target), waitMs);
+    // A capped wakeup must respect both the next match and the minimum interval
+    // since the last run, which can end later if a startAt job ran late.
+    const deadline = target > next ? target : next;
+    this._states.currentTimeout = setTimeout(() => this._checkTrigger(deadline), waitMs);
 
     // If unref option is set - unref the current timeout, which allows the process to exit even if there is a pending schedule
     if (this._states.currentTimeout && this.options.unref) {
@@ -772,7 +779,7 @@ class Cron<T = undefined> {
     }
 
     // Always reschedule
-    this._schedule(undefined, shouldRun ? undefined : now);
+    this._schedule(undefined, shouldRun ? undefined : now, target);
   }
 
   /**
