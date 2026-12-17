@@ -27,12 +27,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   synchronous part), and a one-off job created with a past date is stopped on creation (#485).
   The name of a completed job can be used again, so code that looks a job up in `scheduledJobs`
   before creating it by name will create and run it again.
-- Stepped ranges (`start-end/step`) now throw a `RangeError` when the end is outside the field,
-  also when the step never reaches it. Patterns that ran before now fail when the job is created,
-  such as `1-60/10 * * * *` (minute 60), `0 1-24/2 * * *` (hour 24), `0 0 * * 0-8/3` (day of
-  week 8), `50-99/55 * * * *` and `0 0 0 1 1 * 9999-10005/10`. Use the field's maximum instead
-  (`1-59/10`, `1-23/2`). Sunday as `7` in standard mode (`5-7/3`) and wrapped
-  `alternativeWeekdays` ranges (`SAT-SUN/2`) are unchanged.
 
 ### Removed
 
@@ -88,6 +82,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   time grew as the job ran: a job with `* * * * * *`, `interval: 2` and a `startAt` 30 days ago
   blocked the event loop for seconds on every run. The search now continues from the last run it
   found, so only the first one walks all runs since `startAt`.
+- Stepped ranges (`start-end/step`) with an end outside the field were accepted when the step
+  never reached the end. OCPS 1.0 requires every value to be within the field's range, so they now
+  throw a `RangeError` when the job is created: `1-60/10 * * * *` (minute 60), `0 1-24/2 * * *`
+  (hour 24), `0 0 * * 0-8/3` (day of week 8), `50-99/55 * * * *` and
+  `0 0 0 1 1 * 9999-10005/10`. Use the field's maximum instead (`1-59/10`, `1-23/2`). Sunday as
+  `7` in standard mode (`5-7/3`) and wrapped `alternativeWeekdays` ranges (`SAT-SUN/2`) are
+  unchanged.
 - With `interval` and a `startAt` in the future, the first run was at `startAt` even when the
   pattern does not match it: `0 0 12 * * *` with `interval: 3600` and `startAt` at 10:30 ran at
   10:30. This applied to the scheduler, `nextRun()`, `nextRuns()`, `msToNext()` and
