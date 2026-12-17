@@ -239,16 +239,16 @@ class Cron<T = undefined> {
    * reads them, so a string with a `:` is an ISO 8601 date. The timezone is checked too, which
    * `new Cron()` only does at the first run. Never throws, and leaves `scheduledJobs` as it is.
    *
-   * @param pattern - Cron pattern or ISO 8601 date string, as for `new Cron()`
+   * @param pattern - Cron pattern, ISO 8601 date string or Date, as for `new Cron()`
    * @param [options] - Options, as for `new Cron()`. The name is not checked.
    * @returns `{ valid: true }`, or `{ valid: false, message }` with the message `new Cron()` throws.
    * When the error is about one field of the pattern, `field` names it and `value` is that field
    * as written.
    */
-  static validate(pattern: string, options?: CronOptions<unknown>): CronValidation {
+  static validate(pattern: string | Date, options?: CronOptions<unknown>): CronValidation {
     try {
       const handled = CronOptionsHandler(options);
-      if (typeof pattern === "string" && pattern.indexOf(":") > 0) {
+      if (pattern instanceof Date || (typeof pattern === "string" && pattern.indexOf(":") > 0)) {
         new CronDate(pattern, handled.timezone ?? handled.utcOffset);
       } else {
         new CronPattern(pattern, handled.timezone, {

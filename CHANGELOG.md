@@ -10,10 +10,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - `Cron.validate(pattern, options)` checks a pattern without creating a job (#489). It reads the
-  pattern and options as `new Cron()` does, also checks the timezone, never throws and leaves
-  `scheduledJobs` as it is. It returns `{ valid: true }`, or `{ valid: false, message }` with the
-  message `new Cron()` throws, plus `field` and `value` when the error is about one field. The
-  result types are exported as `CronValidation` and `CronField`.
+  pattern (or a one-off date, as a string or a `Date`) and options as `new Cron()` does, also
+  checks the timezone, never throws and leaves `scheduledJobs` as it is. It returns
+  `{ valid: true }`, or `{ valid: false, message }` with the message `new Cron()` throws, plus
+  `field` and `value` when the error is about one field. The result types are exported as
+  `CronValidation` and `CronField`.
 - Errors thrown by `new Cron()` for an invalid pattern have `field` and `value` when they are about
   one field, e.g. `field: "minute"` and `value: "61"` for `61 * * * *`. The error classes are
   unchanged.
