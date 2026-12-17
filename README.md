@@ -75,13 +75,13 @@ const { Cron } = require("croner");
 Using Deno
 
 ```typescript
-import { Cron } from "jsr:@hexagon/croner@11.1.0";
+import { Cron } from "jsr:@hexagon/croner@11.2.0";
 ```
 
 In a webpage using the UMD-module
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/croner@11.1.0/dist/croner.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/croner@11.2.0/dist/croner.umd.js"></script>
 ```
 
 ## Documentation
@@ -121,7 +121,7 @@ job.previousRun( ); 		// Get a Date object showing when the previous job was sta
 job.match( date ); 		// Check if a Date object or date string matches the cron pattern (true or false).
 
 job.isRunning(); 	// Indicates if the job is scheduled and not paused or killed (true or false).
-job.isStopped(); 	// Indicates if the job is permanently stopped using `stop()` (true or false).
+job.isStopped(); 	// Indicates if the job is permanently stopped (true or false).
 job.isBusy(); 		// Indicates if the job is currently busy doing work (true or false).
 
 job.getPattern(); 	// Returns the original pattern string
@@ -145,11 +145,23 @@ job.stop();		// Stop the job completely. It is not possible to resume after this
 job.name 			// Optional job name, populated if a name were passed to options
 ```
 
+#### Validation
+
+```javascript
+// Check a pattern without creating a job. Takes a pattern or ISO 8601 date string and the same
+// options as new Cron(), also checks the timezone, and never throws.
+Cron.validate("0 0 * * MON-FRI");	// { valid: true }
+Cron.validate("0 0 32 * *");		// { valid: false, message: "CronPattern: Invalid value for day: 32", field: "day", value: "32" }
+Cron.validate("0 0 * * *", { timezone: "Mars/Olympus" }); // { valid: false, message: "CronDate: Failed to convert date to timezone 'Mars/Olympus'. ..." }
+```
+
+When the error is about one field, `field` names it (`second`, `minute`, `hour`, `day`, `month`, `dayOfWeek` or `year`) and `value` is that field as written. Errors thrown by `new Cron()` for an invalid pattern have the same `field` and `value`.
+
 #### Options
 
 | Key          | Default value  | Data type      | Remarks                               |
 |--------------|----------------|----------------|---------------------------------------|
-| name         | undefined      | String         | If you specify a name for the job, Croner will keep a reference to the job in the exported array `scheduledJobs`. The reference will be removed on `.stop()`. |
+| name         | undefined      | String         | If you specify a name for the job, Croner will keep a reference to the job in the exported array `scheduledJobs`. The reference will be removed when the job stops or completes. |
 | maxRuns      | Infinite       | Number         |                                       |
 | catch	       | false          | Boolean\|Function        | Catch unhandled errors in triggered function. Passing `true` will silently ignore errors. Passing a callback function will trigger this callback on error. |
 | timezone     | undefined      | String         | Timezone in Europe/Stockholm format   |
@@ -165,7 +177,7 @@ job.name 			// Optional job name, populated if a name were passed to options
 | protect      | undefined      | boolean\|Function | Enabled over-run protection. Will block new triggers as long as an old trigger is in progress. Pass either `true` or a callback function to enable |
 | alternativeWeekdays | false   | boolean        | Enable Quartz-style weekday numbering (1=Sunday, 2=Monday, ..., 7=Saturday). When false (default), uses standard cron format (0=Sunday, 1=Monday, ..., 6=Saturday). |
 | allowPast    | false          | boolean        | If true, date-based jobs scheduled in the past will fire immediately. If false, only jobs scheduled within the past second will fire (to handle timing edge cases). |
-| dayOffset    | 0              | number         | Offset the scheduled date by a number of days. Positive values shift forward, negative values shift backward. For example, `dayOffset: -1` schedules one day before the pattern match. `nextRun()`, `nextRuns()`, `previousRuns()`, `msToNext()`, `enumerate()`, `startAt` and `stopAt` all refer to the shifted run time. |
+| dayOffset    | 0              | number         | Offset the scheduled date by a number of days. Positive values shift forward, negative values shift backward. For example, `dayOffset: -1` schedules one day before the pattern match. The run is at the same wall clock time, a number of calendar days from the match, and the DST rules apply on the day it runs. `nextRun()`, `nextRuns()`, `previousRuns()`, `msToNext()`, `enumerate()`, `startAt` and `stopAt` all refer to the shifted run time. |
 | mode         | "auto"         | string         | Controls how the cron pattern field count is interpreted. Options: `"auto"` (detect automatically), `"5-part"` (minute-level), `"6-part"` (second-level), `"7-part"` (second+year), `"5-or-6-parts"`, `"6-or-7-parts"`. |
 | sloppyRanges | false          | boolean        | If true, allows non-standard stepping formats for backward compatibility (e.g. `/10`, `5/5`, `30/30`). When false (default), only `*/step` or `min-max/step` formats are allowed. |
 | fixedTimeRule | "single-value" | string       | Which jobs are fixed-time jobs in DST handling. `"single-value"` (default, as croner-rust): a single value in each of seconds, minutes and hours. `"no-wildcard"` (closer to Vixie cron): no wildcard or step in seconds, minutes and hours, so lists and ranges such as `30 2,14 * * *` count too. See [Pattern](#pattern). |

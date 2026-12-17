@@ -368,3 +368,162 @@ test("schedule should handle negative msToNext without error", function () {
   // schedule() should clamp the negative value to 0
   assertEquals(delays, [0]);
 });
+
+test("schedule() clears any pending timer on repeated calls", function () {
+  const realSetTimeout = globalThis.setTimeout;
+  const realClearTimeout = globalThis.clearTimeout;
+  let nextId = 1;
+  const active = new Map<number, () => void>();
+  const cleared: number[] = [];
+
+  globalThis.setTimeout = ((callback: () => void) => {
+    const id = nextId++;
+    active.set(id, callback);
+    return id;
+  }) as unknown as typeof setTimeout;
+  globalThis.clearTimeout = ((id: number) => {
+    cleared.push(id);
+    active.delete(id);
+  }) as unknown as typeof clearTimeout;
+
+  try {
+    let runs = 0;
+    const job = new Cron("* * * * * *", { maxRuns: 1 }, () => {
+      runs++;
+    });
+    assertEquals(active.size, 1);
+
+    // Calling schedule() again should replace the pending timer instead of leaking it
+    job.schedule();
+    assertEquals(cleared, [1]);
+    assertEquals(active.size, 1);
+
+    // Stopping should clear the single remaining timer so the job never fires
+    job.stop();
+    assertEquals(cleared, [1, 2]);
+    assertEquals(active.size, 0);
+    assertEquals(runs, 0);
+  } finally {
+    globalThis.setTimeout = realSetTimeout;
+    globalThis.clearTimeout = realClearTimeout;
+  }
+});
+
+test("schedule() without callback followed by schedule(fn) does not leak a timer", function () {
+  const realSetTimeout = globalThis.setTimeout;
+  const realClearTimeout = globalThis.clearTimeout;
+  let nextId = 1;
+  const active = new Map<number, () => void>();
+
+  globalThis.setTimeout = ((callback: () => void) => {
+    const id = nextId++;
+    active.set(id, callback);
+    return id;
+  }) as unknown as typeof setTimeout;
+  globalThis.clearTimeout = ((id: number) => {
+    active.delete(id);
+  }) as unknown as typeof clearTimeout;
+
+  try {
+    const job = new Cron("* * * * * *");
+    job.schedule();
+    assertEquals(active.size, 1);
+
+    job.schedule(() => {});
+    assertEquals(active.size, 1);
+
+    job.stop();
+    assertEquals(active.size, 0);
+  } finally {
+    globalThis.setTimeout = realSetTimeout;
+    globalThis.clearTimeout = realClearTimeout;
+  }
+});
+
+test("schedule(secondFn) throws without clearing the existing timer", function () {
+  const realSetTimeout = globalThis.setTimeout;
+  const realClearTimeout = globalThis.clearTimeout;
+  let nextId = 1;
+  const active = new Map<number, () => void>();
+
+  globalThis.setTimeout = ((callback: () => void) => {
+    const id = nextId++;
+    active.set(id, callback);
+    return id;
+  }) as unknown as typeof setTimeout;
+  globalThis.clearTimeout = ((id: number) => {
+    active.delete(id);
+  }) as unknown as typeof clearTimeout;
+
+  try {
+    const job = new Cron("* * * * * *", () => {});
+    assertEquals(active.size, 1);
+
+    assertThrows(() => job.schedule(() => {}), Error, "two functions");
+    assertEquals(active.size, 1);
+
+    job.stop();
+    assertEquals(active.size, 0);
+  } finally {
+    globalThis.setTimeout = realSetTimeout;
+    globalThis.clearTimeout = realClearTimeout;
+  }
+});
+
+test("calling schedule() inside callback and firing after stop() do not leak or run", function () {
+  const RealDate = Date;
+  const realSetTimeout = globalThis.setTimeout;
+  const realClearTimeout = globalThis.clearTimeout;
+  let now = RealDate.parse("2025-01-01T00:00:00.000Z");
+  let nextId = 1;
+  const active = new Map<number, () => void>();
+
+  globalThis.Date = new Proxy(RealDate, {
+    construct(target, args, newTarget) {
+      return Reflect.construct(target, args.length === 0 ? [now] : args, newTarget);
+    },
+    get(target, property, receiver) {
+      return property === "now" ? () => now : Reflect.get(target, property, receiver);
+    },
+  });
+  globalThis.setTimeout = ((callback: () => void) => {
+    const id = nextId++;
+    active.set(id, callback);
+    return id;
+  }) as unknown as typeof setTimeout;
+  globalThis.clearTimeout = ((id: number) => {
+    active.delete(id);
+  }) as unknown as typeof clearTimeout;
+
+  try {
+    let runs = 0;
+    const job = new Cron("* * * * * *", (self) => {
+      runs++;
+      self.schedule();
+    });
+    assertEquals(active.size, 1);
+
+    // Fire the scheduled callback once: the timer armed inside fn must be replaced cleanly
+    const firstCallback = [...active.values()][0];
+    active.clear();
+    now += 1000;
+    firstCallback();
+    assertEquals(runs, 1);
+    assertEquals(active.size, 1);
+
+    // Stopping cancels the active timer, and any stale trigger callback is ignored
+    const pendingCallback = [...active.values()][0];
+    job.stop();
+    assertEquals(active.size, 0);
+
+    now += 1000;
+    pendingCallback();
+    assertEquals(runs, 1);
+    assertEquals(active.size, 0);
+    assert(job.isStopped());
+  } finally {
+    globalThis.Date = RealDate;
+    globalThis.setTimeout = realSetTimeout;
+    globalThis.clearTimeout = realClearTimeout;
+  }
+});

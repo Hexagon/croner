@@ -5,6 +5,111 @@ All notable changes to Croner will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [11.2.0] - 2026-12-17
+
+### Added
+
+- `Cron.validate(pattern, options)` checks a pattern without creating a job (#489). It reads the
+  pattern (or a one-off date, as a string or a `Date`) and options as `new Cron()` does, also
+  checks the timezone, never throws and leaves `scheduledJobs` as it is. It returns
+  `{ valid: true }`, or `{ valid: false, message }` with the message `new Cron()` throws, plus
+  `field` and `value` when the error is about one field. The result types are exported as
+  `CronValidation` and `CronField`.
+- Errors thrown by `new Cron()` for an invalid pattern have `field` and `value` when they are about
+  one field, e.g. `field: "minute"` and `value: "61"` for `61 * * * *`. The error classes are
+  unchanged.
+
+### Changed
+
+- Completed jobs (one-off jobs after firing, jobs whose `maxRuns` are exhausted, or jobs past
+  `stopAt`) are now automatically stopped and removed from `scheduledJobs`. In the final run,
+  `isStopped()` returns `true` once the callback has awaited something (it is still `false` in the
+  synchronous part), and a one-off job created with a past date is stopped on creation (#485).
+  The name of a completed job can be used again, so code that looks a job up in `scheduledJobs`
+  before creating it by name will create and run it again.
+
+### Removed
+
+- The Lume documentation site in `docs/` and its GitHub Pages workflow. The site at
+  [croner.56k.guru](https://croner.56k.guru) is now built from
+  [Hexagon/croner-site](https://github.com/Hexagon/croner-site).
+
+### Fixed
+
+- A job paused or blocked by `protect` over a scheduled run could fire off-pattern when the
+  timer woke up 30 seconds later. This could also happen after a late run with `startAt` and
+  `interval`. The timer now checks both the next match and the minimum interval (#513).
+- A scheduled job with an `interval` longer than 30 seconds and no `startAt` ran late, at the
+  first 30-second timer wakeup after its run time: `interval: 31` or `45` ran every 60 seconds,
+  and `interval: 75` every 90, while `nextRuns()` showed the right times. The timer waits at most
+  30 seconds, and on each early wakeup the wait was counted again from the current time instead
+  of from the previous run. The job now waits for the run counted from the previous run (#510).
+- `previousRuns()` listed the date of a one-off job before `startAt`, although the job never runs
+  and `nextRun()` returns `null` for it. Such a date is now left out of `previousRuns()`.
+- `nextRun()`, `nextRuns()`, `enumerate()` and the scheduler found no run in year 3000 or later
+  for a pattern without a year field: `0 0 1 1 *` returned `null` from June 2999, while
+  `previousRuns()`, `match()` and a pattern with a year field work up to year 9999. Years 1-9999
+  are supported. A search without a year field still ends 400 years after the reference.
+- The Swedish `describe()` phrases wrote every step ordinal with ":e", so `0 */2 * * *` read "var
+  2:e timme". Ordinals ending in 1 or 2 now take ":a" (2:a, 21:a, 22:a), except 11:e and 12:e.
+- An ISO 8601 string with a day past the end of its month was rolled over into the next month
+  instead of throwing: `new Cron("2026-02-30T09:00:00")` ran on 2 March, and a `startAt` of
+  `2026-04-31T00:00:00` became 1 May. The day is now checked against the length of its month, with
+  leap years, as RFC 3339 requires. A one-off job, `startAt`, `stopAt` and the date arguments of
+  `nextRun()`, `nextRuns()`, `previousRuns()`, `msToNext()` and `match()` now throw for such a
+  date, an iterator from `enumerate()` throws on its first `next()` or `peek()`, and
+  `Cron.validate()` reports it as invalid.
+- `dayOffset` moved each run by `dayOffset` × 24 hours instead of calendar days, so runs were an
+  hour off when the move crossed a DST change. Around a spring-forward day one day got two runs
+  and the next day none: `0 0 * * *` in `Europe/Stockholm` with `dayOffset: -1` ran at 00:00 and
+  23:00 on 29 March 2025, and not on 30 March. The job now runs at the same wall clock time,
+  `dayOffset` calendar days from the match, and the DST rules apply on the day it runs: a
+  fixed-time job in a gap runs at the end of the gap, interval jobs skip times in a gap, and a
+  repeated time runs once (fixed-time) or on both occurrences (interval). One-off dates move the
+  same way. `match()` still tests the pattern itself (#499).
+- Calling `schedule()` on a job that already had a pending timer (such as re-calling `schedule()`,
+  calling `schedule(fn)` after `schedule()`, or calling `schedule()` inside the job callback)
+  overwrote the stored timer handle without clearing the previous timer, leaking an uncancelable
+  timer that could double-fire callbacks, exceed `maxRuns`, and still run after `stop()`.
+  `_schedule()` now clears any existing pending timer before arming a new one, and `_checkTrigger()`
+  returns immediately if the job has been stopped.
+- `isBusy()` returned `false` as soon as one of two overlapping runs finished, while the other
+  was still running. Runs overlap when `protect` is off, or when `trigger()` is called during a run.
+  With `protect: true`, a scheduled run then started while the longer run was still going. The job
+  now counts its running runs.
+- With `interval` and a `startAt` in the past, every search for the next run without a reference,
+  such as `nextRun()`, `msToNext()` and each trigger, walked all runs since `startAt` again. The
+  time grew as the job ran: a job with `* * * * * *`, `interval: 2` and a `startAt` 30 days ago
+  blocked the event loop for seconds on every run. The search now continues from the last run it
+  found, so only the first one walks all runs since `startAt`.
+- Stepped ranges (`start-end/step`) with an end outside the field were accepted when the step
+  never reached the end. OCPS 1.0 requires every value to be within the field's range, so they now
+  throw a `RangeError` when the job is created: `1-60/10 * * * *` (minute 60), `0 1-24/2 * * *`
+  (hour 24), `0 0 * * 0-8/3` (day of week 8), `50-99/55 * * * *` and
+  `0 0 0 1 1 * 9999-10005/10`. Use the field's maximum instead (`1-59/10`, `1-23/2`). Sunday as
+  `7` in standard mode (`5-7/3`) and wrapped `alternativeWeekdays` ranges (`SAT-SUN/2`) are
+  unchanged.
+- With `interval` and a `startAt` in the future, the first run was at `startAt` even when the
+  pattern does not match it: `0 0 12 * * *` with `interval: 3600` and `startAt` at 10:30 ran at
+  10:30. This applied to the scheduler, `nextRun()`, `nextRuns()`, `msToNext()` and
+  `enumerate()` without a start date. Once `startAt` had passed, the interval counted from
+  `startAt` instead: `0 0 * * * *` with `interval: 7200` and `startAt` at 10:30 ran first at 13:00
+  when the next run was found between 10:30 and 11:00, and so did `nextRun()` from a date before
+  `startAt`. The first run is now the first match from `startAt` on, as without `interval`, and the
+  interval counts from there.
+- `describe()` said "(if it is also Monday and Friday)" when day-of-month and day-of-week are
+  combined with AND and the day-of-week names several days, as in `0 0 1 * +MON,FRI`. A day can
+  only be one of them, so it now says "(if it is also one of: Monday and Friday)".
+- `describe()` said "on day 1 or Monday and Friday" when day-of-month and day-of-week are
+  combined with OR (the default) and either field names several days, as in `0 0 1 * MON,FRI`.
+  It now says "on day 1, and on Monday and Friday". A single day and a single weekday still read
+  "on day 15 or Friday".
+- Errors for day of month and month showed the zero-based value used internally: `0 0 32 * *` said
+  "Invalid value for day: 31" and `0 0 * 13 *` said "month: 12". They now show the value from the
+  pattern, "day: 32" and "month: 13". So do a nearest weekday (`32W` said "nearestWeekdays: 31",
+  now "day: 32W") and day-of-week with `alternativeWeekdays` (`8` said "dayOfWeek: 7"). A nearest
+  weekday that is not a number (`0 0 W * *`) said "nearestWeekdays is not a number", now "day".
+
 ## [11.1.0] - 2026-12-06
 
 ### Added

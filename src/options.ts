@@ -96,6 +96,8 @@ interface CronOptions<T = undefined> {
    * Offset the scheduled date by a number of days.
    * Positive values shift the date forward, negative values shift it backward.
    * For example, dayOffset: -1 schedules the job one day before the pattern match.
+   * The job runs at the same wall clock time, dayOffset calendar days from the match, and the
+   * DST rules apply on the day it runs. match() still tests the pattern itself.
    * nextRun(), nextRuns(), previousRuns(), msToNext(), enumerate(), startAt and stopAt all
    * refer to the shifted run time.
    * @default 0

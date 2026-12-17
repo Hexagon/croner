@@ -1,6 +1,6 @@
 {
   "name": "@hexagon/croner",
-  "version": "11.1.0",
+  "version": "11.2.0",
   "exports": "./src/croner.ts",
   "lint": {
     "include": [
@@ -36,7 +36,6 @@
       "build",
       "CODE_OF_CONDUCT.md",
       "CONTRIBUTING.md",
-      "docs",
       "test",
       ".github",
       ".gitattributes",

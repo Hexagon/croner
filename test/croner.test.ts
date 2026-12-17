@@ -639,6 +639,19 @@ test("Invalid ISO 8601 UTC string should throw", function () {
   });
 });
 
+test("ISO 8601 string with a day past the end of its month should throw", function () {
+  assertThrows(() => new Cron("2026-02-30T09:00:00", { timezone: "UTC", paused: true }));
+  assertThrows(() => new Cron("2026-02-29T09:00:00", { paused: true }));
+  assertThrows(() => new Cron("2026-11-31T09:00:00Z", { paused: true }));
+  assertThrows(() => new Cron("2026-09-31T09:00:00", { utcOffset: 120, paused: true }));
+  // Last days of months are still valid
+  const leapDay = new Cron("2028-02-29T09:00:00", { timezone: "UTC", paused: true });
+  assertEquals(
+    leapDay.nextRun(new Date("2028-01-01T00:00:00Z"))?.toISOString(),
+    "2028-02-29T09:00:00.000Z",
+  );
+});
+
 test("Weekday pattern should return correct weekdays", function () {
   let nextRuns = new Cron("0 0 0 * * 5,6").nextRuns(10, "2022-02-17T00:00:00");
   assertEquals(nextRuns[0].getFullYear(), 2022);
@@ -1263,6 +1276,43 @@ test("A one-off job has no next run after an explicit reference at or after it",
   assertEquals(allowPast.nextRuns(2, new Date("2026-07-01T00:00:00Z")), []);
 });
 
+test("isBusy() stays true until all overlapping runs have finished", async function () {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => release = resolve);
+  let calls = 0;
+  const job = new Cron("* * * * *", { paused: true }, async () => {
+    if (++calls === 1) await held;
+  });
+  const first = job.trigger();
+  await job.trigger();
+  const busyWhileFirstRuns = job.isBusy();
+  release();
+  await first;
+  job.stop();
+  assertEquals(busyWhileFirstRuns, true);
+  assertEquals(job.isBusy(), false);
+});
+
+test(
+  "Overrun protection still blocks a scheduled run after a shorter overlapping run ends",
+  async function () {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => release = resolve);
+    let calls = 0;
+    const job = new Cron("* * * * * *", { protect: true }, async () => {
+      if (++calls === 1) await held;
+    });
+    const first = job.trigger();
+    await job.trigger();
+    await sleep(1500);
+    job.stop();
+    release();
+    await first;
+    assertEquals(calls, 2);
+  },
+  { timeout: 5000 },
+);
+
 test("previousRun() is the start of a manually triggered run", async function () {
   const job = new Cron("* * * * *", { paused: true }, async () => {
     await sleep(300);
@@ -1386,4 +1436,29 @@ test("msToNext() should keep the milliseconds of a string reference", function (
     const everySecond = new Cron("* * * * * *", { timezone });
     assertEquals(everySecond.msToNext("2025-01-02T00:00:05.500Z"), 500);
   }
+});
+
+test("completed jobs mark isStopped() and leave scheduledJobs", async function () {
+  const suffix = Date.now().toString();
+  const onceName = "CompletedOnce" + suffix;
+  const maxName = "CompletedMax" + suffix;
+  const untilName = "CompletedUntil" + suffix;
+  const stopAt = new Date(Date.now() + 1100);
+
+  const once = new Cron(new Date(Date.now() + 100), { name: onceName }, () => {});
+  const max = new Cron("* * * * * *", { name: maxName, maxRuns: 1 }, () => {});
+  const until = new Cron("* * * * * *", { name: untilName, stopAt }, () => {});
+
+  await sleep(1600);
+
+  for (const job of [once, max, until]) {
+    assertEquals(job.isRunning(), false);
+    assertEquals(job.isStopped(), true);
+    assertEquals(job.nextRun(), null);
+    assertEquals(scheduledJobs.includes(job), false);
+  }
+
+  const reused = new Cron("* * * * *", { name: onceName, paused: true });
+  assertEquals(scheduledJobs.includes(reused), true);
+  reused.stop();
 });

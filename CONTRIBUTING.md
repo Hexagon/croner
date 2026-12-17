@@ -2,7 +2,7 @@
 
 Thanks for your interest in contributing to Croner! The full contribution guide lives on the
 documentation site: **[croner.56k.guru/contributing](https://croner.56k.guru/contributing/)**
-(source: [`docs/src/contributing.md`](docs/src/contributing.md)).
+(source: [Hexagon/croner-site](https://github.com/Hexagon/croner-site)).
 
 ## Quick start
 

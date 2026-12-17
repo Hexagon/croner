@@ -8,5 +8,6 @@
 
 - [ ] Targets the `dev` branch
 - [ ] Tests added or updated
+- [ ] Changelog entry added under `Unreleased`
 - [ ] `npm run build` passes
 - [ ] Docs/README updated if the public API changed

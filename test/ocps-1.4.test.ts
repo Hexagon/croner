@@ -9,7 +9,7 @@
 
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
-import { Cron } from "../src/croner.ts";
+import { Cron, CronDate } from "../src/croner.ts";
 
 // Section 4.1: Logical Combination of Date Fields
 test("OCPS 1.4: Default OR logic for day-of-month and day-of-week", function () {
@@ -168,6 +168,25 @@ test("OCPS 1.4: Years 1-9999 should be supported", function () {
   assertEquals(run2.getFullYear(), 9999, "Should match year 9999");
 });
 
+test("OCPS 1.4: Runs after year 2999 are found without a year field", function () {
+  for (const pattern of ["0 0 1 1 *", "0 0 0 1 1 * *"]) {
+    const cron = new Cron(pattern, { timezone: "Etc/UTC" });
+    const reference = new Date("2999-06-01T00:00:00Z");
+    assertEquals(cron.nextRun(reference)?.toISOString(), "3000-01-01T00:00:00.000Z", pattern);
+    assertEquals(cron.enumerate(reference).next().value?.toISOString(), "3000-01-01T00:00:00.000Z");
+    assertEquals(
+      cron.nextRuns(3, new Date("9997-06-01T00:00:00Z")).map((d) => d.toISOString()),
+      ["9998-01-01T00:00:00.000Z", "9999-01-01T00:00:00.000Z"],
+      pattern,
+    );
+    assertEquals(
+      cron.previousRuns(1, new Date("3000-06-01T00:00:00Z")).map((d) => d.toISOString()),
+      ["3000-01-01T00:00:00.000Z"],
+      pattern,
+    );
+  }
+});
+
 test("OCPS 1.4: Year 0 should not be supported", function () {
   assertThrows(
     () => {
@@ -206,6 +225,30 @@ test("OCPS 1.4: Year search should not infinite loop", function () {
 
   assert(run !== null, "Should find matching year");
   assert(elapsed < 5000, "Should not take more than 5 seconds");
+});
+
+test("OCPS 1.4: A search whose matches all fall in a DST gap ends", function () {
+  // The last Sunday of March at 02:xx never exists in Europe/Berlin since 1981. Without a year
+  // field, the forward walk ends 400 years after it starts, at 60 matches a year.
+  const cron = new Cron("0 * 2 * 3 SUN#L", { timezone: "Europe/Berlin" });
+  const increment = CronDate.prototype.increment;
+  let steps = 0;
+  CronDate.prototype.increment = function (...args: Parameters<typeof increment>) {
+    steps++;
+    return increment.apply(this, args);
+  };
+  try {
+    assertEquals(cron.nextRun(new Date("2026-06-15T12:00:00Z")), null);
+  } finally {
+    CronDate.prototype.increment = increment;
+  }
+  assert(steps <= 401 * 60, `${steps} steps`);
+
+  // The backward walk is not limited, the rules before 1981 differ
+  assertEquals(
+    cron.previousRuns(1, new Date("2500-06-15T12:00:00Z")).map((d) => d.toISOString()),
+    ["1980-03-30T01:59:00.000Z"],
+  );
 });
 
 // Combining OCPS 1.4 features

@@ -65,6 +65,26 @@ test("describe() - days", function () {
 test("describe() - day-of-month and day-of-week", function () {
   assertEquals(describe("0 0 15 * FRI"), "At 00:00, on day 15 or Friday.");
   assertEquals(
+    describe("0 0 1,15 * FRI"),
+    "At 00:00, on day 1 and 15, and on Friday.",
+  );
+  assertEquals(
+    describe("0 0 1 * MON,FRI"),
+    "At 00:00, on day 1, and on Monday and Friday.",
+  );
+  assertEquals(
+    describe("0 0 1 * MON-FRI"),
+    "At 00:00, on day 1, and on Monday, Tuesday, Wednesday, Thursday, and Friday.",
+  );
+  assertEquals(
+    describe("0 0 1,15 MAR FRI#L,MON#1"),
+    "At 00:00, on day 1 and 15, and on the last Friday of the month and the 1st Monday of the month, in March.",
+  );
+  assertEquals(
+    describe("0 0 1 * MON,FRI", { domAndDow: true }),
+    "At 00:00, on day 1 (if it is also one of: Monday and Friday).",
+  );
+  assertEquals(
     describe("0 0 15 * FRI", { domAndDow: true }),
     "At 00:00, on day 15 (if it is also Friday).",
   );
@@ -76,6 +96,18 @@ test("describe() - day-of-month and day-of-week", function () {
   assertEquals(
     describe("0 0 1 * FRI#L,MON#1", { domAndDow: true }),
     "At 00:00, on day 1 (if it is also one of: the last Friday of the month and the 1st Monday of the month).",
+  );
+  assertEquals(
+    describe("0 0 1 * MON,FRI", { domAndDow: true }),
+    "At 00:00, on day 1 (if it is also one of: Monday and Friday).",
+  );
+  assertEquals(
+    describe("0 0 1 * +MON-FRI"),
+    "At 00:00, on day 1 (if it is also one of: Monday, Tuesday, Wednesday, Thursday, and Friday).",
+  );
+  assertEquals(
+    describe("0 0 1 * MON#2,FRI#2", { domAndDow: true }),
+    "At 00:00, on day 1 (if it is also one of: the 2nd Monday and Friday of the month).",
   );
 });
 
@@ -98,20 +130,49 @@ test("describe() - months and years", function () {
   assertEquals(describe("0 0 0 1 1 * */2"), "At 00:00, on day 1, in January, in every 2 years.");
 });
 
+test("describe() - swedish ordinal steps", function () {
+  // 1:a, 2:a, 3:e ... 11:e, 12:e ... 21:a, 22:a
+  assertEquals(describe("*/2 * * * *", {}, swedish), "Vid var 2:a minut.");
+  assertEquals(describe("*/3 * * * *", {}, swedish), "Vid var 3:e minut.");
+  assertEquals(describe("*/11 * * * *", {}, swedish), "Vid var 11:e minut.");
+  assertEquals(describe("*/12 * * * *", {}, swedish), "Vid var 12:e minut.");
+  assertEquals(describe("*/22 * * * *", {}, swedish), "Vid var 22:a minut.");
+  assertEquals(describe("*/21 * * * * *", {}, swedish), "Vid var 21:a sekund.");
+  assertEquals(describe("0 */2 * * *", {}, swedish), "Vid minut 0, var 2:a timme.");
+  assertEquals(describe("*/2 0 14 * * *", {}, swedish), "Klockan 14:00, var 2:a sekund.");
+  assertEquals(
+    describe("0 0 0 1 1 * */111", {}, swedish),
+    "Klockan 00:00, på dag 1, i januari, i var 111:e år.",
+  );
+});
+
 test("describe() - swedish", function () {
   assertEquals(describe("* 0 * * *", {}, swedish), "Varje minut under timme 0.");
   assertEquals(describe("* * 0,12 * * *", {}, swedish), "Varje sekund under timme 0 och 12.");
   assertEquals(
     describe("0 0 1 */2 *", {}, swedish),
-    "Klockan 00:00, på dag 1, i var 2:e månad.",
+    "Klockan 00:00, på dag 1, i var 2:a månad.",
   );
   assertEquals(
     describe("0 0 0 1 1 * */2", {}, swedish),
-    "Klockan 00:00, på dag 1, i januari, i var 2:e år.",
+    "Klockan 00:00, på dag 1, i januari, i var 2:a år.",
   );
   assertEquals(
     describe("0 12 * * 1-5", {}, swedish),
     "Klockan 12:00, på måndag, tisdag, onsdag, torsdag och fredag.",
+  );
+  assertEquals(
+    describe("0 0 1 * MON,FRI", {}, swedish),
+    "Klockan 00:00, på dag 1, och på måndag och fredag.",
+  );
+  assertEquals(describe("0 0 15 * FRI", {}, swedish), "Klockan 00:00, på dag 15 eller fredag.");
+  assertEquals(
+    describe("0 0 1 * MON-FRI", {}, swedish),
+    "Klockan 00:00, på dag 1, och på måndag, tisdag, onsdag, torsdag och fredag.",
+  );
+  assertEquals(
+    describe("0 0 1 * MON,FRI", { domAndDow: true }, swedish),
+    "Klockan 00:00, på dag 1 (om det också är en av: måndag och fredag).",
   );
 });
 
@@ -125,6 +186,10 @@ test("describe() - custom language", function () {
   };
   assertEquals(describe("0 14 * * *", {}, twelveHour), "At 2:00 PM.");
   assertEquals(describe("30 0 0 * * *", {}, twelveHour), "At 12:00:30 AM.");
+  assertEquals(
+    describe("0 0 15 * FRI", {}, { ...english, or: "OR" }),
+    "At 00:00, on day 15 OR Friday.",
+  );
 });
 
 test("describe() - no grammatical errors", function () {

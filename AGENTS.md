@@ -22,7 +22,6 @@ croner/
 │   ├── stepping.test.ts
 │   └── timezone.test.ts
 ├── build/               # Build scripts (Node.js, run with tsx)
-├── docs/                # Documentation (Lume site, built with Deno)
 ├── package.json         # npm package, scripts and dev dependencies (source of truth for version)
 ├── tsconfig.json        # TypeScript configuration used for type checking
 └── deno.json            # Deno/JSR configuration and tasks
@@ -90,7 +89,17 @@ CI (`.github/workflows/test.yml`) runs the test suite on Node.js 18/20/22/24/26,
 - Preferred: `npm version <new-version> --no-git-tag-version` updates both files (the `version` script syncs `deno.json`).
 - If you edit `package.json` by hand, run `npx tsx build/build.ts sync-version` afterwards (or edit `deno.json` to the same value).
 - Verify with `npm run check-version`. It fails on mismatch, and runs in CI and in `npm run build`.
-- When bumping the version, also update version references in `README.md` (the JSR import and the jsDelivr CDN URL), `$CRONER_VERSION` in `docs/src/_data.json` (used by the docs site), and add/adjust the entry in `CHANGELOG.md`.
+- When bumping the version, also update version references in `README.md` (the JSR import and the jsDelivr CDN URL), and add/adjust the entry in `CHANGELOG.md`.
+
+### Releasing
+
+Push a tag, from `dev` or `master`, without a `v`: `11.2.0`, or `11.2.0-dev.1` for a pre-release (anything with a suffix). `.github/workflows/release.yml` then checks the version and the changelog, creates the GitHub release (marked as a pre-release when the tag has a suffix), publishes to npm (with the `dev` dist-tag for a pre-release) and, for stable releases, to JSR. There is no need to create the release on GitHub; if one already exists, its text is kept after the generated notes.
+
+The release notes come from `CHANGELOG.md` (via `.github/release-notes.sh`), followed by the pull requests and new contributors since the previous release. A failed or partial release can be run again from Actions → Release → Run workflow, with the tag; what is already published is skipped. So, before tagging:
+
+- The version in `package.json` and `deno.json` must be the tag, or the workflow fails.
+- A stable release needs a `## [x.y.z] - <date>` section: rename `## [Unreleased]` to it. A pre-release uses `## [x.y.z-dev.n]` if there is one, otherwise `## [Unreleased]`, so it can stay as it is.
+- Preview the notes with `GH_TOKEN=$(gh auth token) .github/release-notes.sh <tag>` (needs the tag locally; without `GH_TOKEN` only the compare link is added).
 
 ### Full Build
 
@@ -110,4 +119,8 @@ This cleans `dist/`, checks versions, type checks, runs all tests, and builds th
 - Update documentation if changing public APIs
 - Keep the version in `package.json` and `deno.json` in sync (see Versioning)
 
-For detailed contribution guidelines, see [docs/src/contributing.md](docs/src/contributing.md).
+For detailed contribution guidelines, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Documentation site
+
+The documentation site [croner.56k.guru](https://croner.56k.guru) is built from a separate repository, [Hexagon/croner-site](https://github.com/Hexagon/croner-site), which follows this repository's `master` branch. Changes to the public API, options or pattern syntax should be documented in `README.md` here; the site is synced from it.

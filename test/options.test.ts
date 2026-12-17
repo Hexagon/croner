@@ -102,6 +102,27 @@ test("Combining utcOffset with timezone should throw", function () {
     new Cron("0 0 12 * * *", { utcOffset: 60, timezone: "Europe/Stockholm" });
   });
 });
+test("startAt and stopAt with a day past the end of its month should throw", function () {
+  assertThrows(() => new Cron("0 9 * * *", { startAt: "2026-04-31T00:00:00", paused: true }));
+  assertThrows(() =>
+    new Cron("0 9 * * *", { startAt: "2026-02-29T00:00:00Z", timezone: "UTC", paused: true })
+  );
+  assertThrows(() => new Cron("0 9 * * *", { stopAt: "2026-06-31", paused: true }));
+  assertThrows(() =>
+    new Cron("0 9 * * *", { stopAt: "2026-02-30T00:00:00", utcOffset: -300, paused: true })
+  );
+  // A valid last day of the month is kept
+  const job = new Cron("0 9 * * *", {
+    startAt: "2026-04-30T00:00:00",
+    timezone: "UTC",
+    paused: true,
+  });
+  assertEquals(
+    job.nextRun(new Date("2026-04-01T00:00:00Z"))?.toISOString(),
+    "2026-04-30T09:00:00.000Z",
+  );
+});
+
 test("stopAt with time only should throw", function () {
   assertThrows(() => {
     let scheduler = new Cron("0 0 12 * * *", { stopAt: "00:35:00" });
@@ -226,6 +247,54 @@ test("Valid interval starting in the future should give correct start date", fun
   assertEquals(nextRun?.getSeconds(), tomorrow.getSeconds());
 });
 
+test("Valid interval starting in the future should not run before the pattern matches", function () {
+  // startAt is at 10:30, the pattern runs at 12:00, so the first run is at 12:00 on that day
+  const startAt = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+  startAt.setUTCHours(10, 30, 0, 0);
+  const firstRun = new Date(startAt);
+  firstRun.setUTCHours(12, 0, 0, 0);
+  const secondRun = new Date(firstRun.getTime() + 24 * 60 * 60 * 1000);
+
+  const nextRuns = new Cron("0 0 12 * * *", {
+    timezone: "UTC",
+    interval: 60 * 60,
+    startAt: startAt.toISOString(),
+  }).nextRuns(2);
+
+  assertEquals(nextRuns.map((run) => run.toISOString()), [
+    firstRun.toISOString(),
+    secondRun.toISOString(),
+  ]);
+});
+
+test("Valid interval should first run at the first match after startAt, passed or not", function () {
+  // startAt is at 10:30 and the pattern matches every hour, so the first run is at 11:00 for a
+  // job created before startAt, between startAt and 11:00, or asked from a reference before
+  // startAt. The interval counts from 11:00 on
+  const startAt = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+  startAt.setUTCHours(10, 30, 0, 0);
+  const at = (hours: number, minutes: number) => {
+    const date = new Date(startAt);
+    date.setUTCHours(hours, minutes, 0, 0);
+    return date;
+  };
+  type Internals = { _next: (previousRun?: Date, now?: Date) => { getDate(): Date } | null };
+
+  for (const [interval, secondRun] of [[7200, at(13, 0)], [3600, at(12, 0)]] as const) {
+    const job = new Cron("0 0 * * * *", {
+      timezone: "UTC",
+      interval,
+      startAt: startAt.toISOString(),
+    });
+    const internals = job as unknown as Internals;
+    const next = (now: Date) => internals._next(undefined, now)?.getDate().toISOString();
+    assertEquals(next(at(10, 0)), at(11, 0).toISOString());
+    assertEquals(next(at(10, 45)), at(11, 0).toISOString());
+    assertEquals(next(at(11, 30)), secondRun.toISOString());
+    assertEquals(job.nextRun(at(10, 0))?.toISOString(), at(11, 0).toISOString());
+  }
+});
+
 test("Valid interval starting in the past should not skip a run that is still ahead", function () {
   // The pattern matches once a day, in the coming hour. That is more than one interval after
   // startAt, so it is the next run
@@ -240,6 +309,53 @@ test("Valid interval starting in the past should not skip a run that is still ah
   }).nextRun();
 
   assertEquals(nextRun, new Cron(pattern, { timezone: "UTC" }).nextRun());
+});
+
+test("Valid interval starting in the past should continue from the last run found", function () {
+  const RealDate = Date;
+  let now = RealDate.parse("2026-03-07T12:00:00.500Z");
+  globalThis.Date = new Proxy(RealDate, {
+    construct(target, args, newTarget) {
+      return Reflect.construct(target, args.length === 0 ? [now] : args, newTarget);
+    },
+    get(target, property, receiver) {
+      return property === "now" ? () => now : Reflect.get(target, property, receiver);
+    },
+  }) as DateConstructor;
+
+  try {
+    const pattern = "*/5 * * * * *";
+    const options = {
+      timezone: "America/New_York",
+      interval: 7 * 60 + 1,
+      startAt: "2026-03-01T00:00:03",
+    };
+    const job = new Cron(pattern, options);
+    const internal = job as unknown as { _findOccurrence: (...args: unknown[]) => unknown };
+    const find = internal._findOccurrence.bind(job);
+    let searches = 0;
+    internal._findOccurrence = (...args: unknown[]) => {
+      searches++;
+      return find(...args);
+    };
+
+    // Forward, a few seconds, across the DST change on March 8, and back (the clock stepped back)
+    for (const step of [0, 3_000, 90 * 60_000, 24 * 3_600_000, -36 * 3_600_000, 48 * 3_600_000]) {
+      now += step;
+      assertEquals(
+        job.nextRun(),
+        new Cron(pattern, options).nextRun(),
+        new RealDate(now).toISOString(),
+      );
+    }
+
+    // Once the runs since startAt are known, a call does not walk them again
+    searches = 0;
+    job.nextRun();
+    assertEquals(searches <= 2, true, `${searches} searches`);
+  } finally {
+    globalThis.Date = RealDate;
+  }
 });
 
 for (const pattern of ["0 0 0 1 1 * 2020", "0 0 0 29 2 * 2021"]) {
