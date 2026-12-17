@@ -13,6 +13,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   timezone string (`Cron.validate("* * * * *", "Europe/Stockholm")`), a number or a boolean,
   which `new Cron()` rejects. It now returns `{ valid: false, message }` with the constructor's
   message (#524).
+- `describe()` called a step that does not divide its field evenly a constant interval: `*/21`
+  minutes was "At every 21 minutes." although the job runs at minutes 0, 21 and 42, so the gap
+  from :42 to the next :00 is 18 minutes. Such steps for seconds, minutes, hours and months now
+  list the values, "At minute 0, 21, and 42 past every hour." (#529).
 
 ## [11.2.0] - 2026-12-17
 

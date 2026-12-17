@@ -134,16 +134,46 @@ test("describe() - swedish ordinal steps", function () {
   // 1:a, 2:a, 3:e ... 11:e, 12:e ... 21:a, 22:a
   assertEquals(describe("*/2 * * * *", {}, swedish), "Vid var 2:a minut.");
   assertEquals(describe("*/3 * * * *", {}, swedish), "Vid var 3:e minut.");
-  assertEquals(describe("*/11 * * * *", {}, swedish), "Vid var 11:e minut.");
+  assertEquals(
+    describe("0 0 0 1 1 * */11", {}, swedish),
+    "Klockan 00:00, på dag 1, i januari, i var 11:e år.",
+  );
   assertEquals(describe("*/12 * * * *", {}, swedish), "Vid var 12:e minut.");
-  assertEquals(describe("*/22 * * * *", {}, swedish), "Vid var 22:a minut.");
-  assertEquals(describe("*/21 * * * * *", {}, swedish), "Vid var 21:a sekund.");
+  assertEquals(
+    describe("0 0 0 1 1 * */22", {}, swedish),
+    "Klockan 00:00, på dag 1, i januari, i var 22:a år.",
+  );
+  assertEquals(
+    describe("0 0 0 1 1 * */21", {}, swedish),
+    "Klockan 00:00, på dag 1, i januari, i var 21:a år.",
+  );
   assertEquals(describe("0 */2 * * *", {}, swedish), "Vid minut 0, var 2:a timme.");
   assertEquals(describe("*/2 0 14 * * *", {}, swedish), "Klockan 14:00, var 2:a sekund.");
   assertEquals(
     describe("0 0 0 1 1 * */111", {}, swedish),
     "Klockan 00:00, på dag 1, i januari, i var 111:e år.",
   );
+});
+
+test("describe() - steps that do not divide the field list the values", function () {
+  assertEquals(describe("*/21 * * * *"), "At minute 0, 21, and 42 past every hour.");
+  assertEquals(describe("*/7 * * * * *"), "At second 0, 7, 14, 21, 28, 35, 42, 49, and 56.");
+  assertEquals(describe("0 */5 * * *"), "At minute 0, of hour 0, 5, 10, 15, and 20.");
+  assertEquals(describe("0 0 1 */5 *"), "At 00:00, on day 1, in January, June, and November.");
+  assertEquals(describe("0 */6 * * *"), "At minute 0, of every 6 hours.");
+  assertEquals(
+    describe("*/21 * * * *", {}, swedish),
+    "Vid minut 0, 21 och 42 över varje heltimme.",
+  );
+  assertEquals(
+    describe("*/22 * * * *", {}, swedish),
+    "Vid minut 0, 22 och 44 över varje heltimme.",
+  );
+  assertEquals(
+    describe("*/7 * * * * *", {}, swedish),
+    "Vid sekund 0, 7, 14, 21, 28, 35, 42, 49 och 56.",
+  );
+  assertEquals(describe("0 */5 * * *", {}, swedish), "Vid minut 0, timme 0, 5, 10, 15 och 20.");
 });
 
 test("describe() - swedish", function () {
