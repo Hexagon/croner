@@ -389,3 +389,15 @@ test("validate() does not change the options object", function () {
   const options = Object.freeze({ timezone: "Europe/Stockholm", name: "frozen" });
   assertEquals(Cron.validate("* * * * *", options), { valid: true });
 });
+
+test("validate() accepts a Date, as new Cron() does", function () {
+  const date = new Date("2030-01-01T00:00:00Z");
+  assertEquals(Cron.validate(date), { valid: true });
+  assertEquals(Cron.validate(date, { timezone: "Europe/Stockholm" }), { valid: true });
+  assertEquals(Cron.validate(date, { timezone: "Mars/Olympus" }).valid, false);
+
+  const invalid = new Date("not a date");
+  const result = Cron.validate(invalid);
+  assertEquals(result.valid, false);
+  assertThrows(() => new Cron(invalid));
+});
