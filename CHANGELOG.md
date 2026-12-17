@@ -36,6 +36,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Stepping now caps year steps at `9999` (also on stepped ranges, matching the other fields)
+  instead of `10000`, and validates numeric stepping starts under `sloppyRanges: true`. Patterns
+  that previously ran now throw (`TypeError` for `2025-2030/10000` which matched 2025 and
+  sloppy `2025/10000`; `RangeError` for `1,60/5` which ran on minute 1 and year `0/2` which
+  matched even years), and `Cron.validate()` reports them as invalid. In standard mode, `7/2`
+  now matches Sunday only (consistent with `5-7/2`).
 - A job paused or blocked by `protect` over a scheduled run could fire off-pattern when the
   timer woke up 30 seconds later. This could also happen after a late run with `startAt` and
   `interval`. The timer now checks both the next match and the minimum interval (#513).

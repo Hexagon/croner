@@ -597,7 +597,7 @@ class CronPattern {
   }
 
   /**
-   * Validates that a range is valid (lower <= upper) and that steps are valid (> 0 and <= array length).
+   * Validates that a range is valid (lower <= upper) and that steps are within part bounds.
    *
    * @param lower - Lower bound of range
    * @param upper - Upper bound of range
@@ -622,10 +622,12 @@ class CronPattern {
       if (steps === 0) {
         throw new TypeError("CronPattern: Syntax error, illegal stepping: 0");
       }
-      if (steps > this[type].length) {
+      // Year array has index 0 unused (OCPS 1.2: valid years 1-9999)
+      const maxSteps = type === "year" ? this[type].length - 1 : this[type].length;
+      if (steps > maxSteps) {
         throw new TypeError(
           "CronPattern: Syntax error, steps cannot be greater than maximum value of part (" +
-            this[type].length + ")",
+            maxSteps + ")",
         );
       }
     }
@@ -813,8 +815,9 @@ class CronPattern {
       }
     }
 
+    const isWildcard = split[0] === "*";
     let start = 0;
-    if (split[0] !== "*") {
+    if (!isWildcard) {
       start = CronPattern.toNumber(split[0]) + _valueIndexOffset;
       this.validateNotNaN(start, "CronPattern: Syntax error, illegal stepping start (NaN)");
     }
@@ -824,8 +827,19 @@ class CronPattern {
     this.validateNotNaN(steps, "CronPattern: Syntax error, illegal stepping: (NaN)");
     this.validateRange(0, this[type].length - 1, steps, type, conf);
 
+    if (isWildcard) {
+      // There is no year 0 (OCPS 1.2: years 1-9999), so */step starts at `steps`
+      if (type === "year") start = steps;
+    } else {
+      // 7 is Sunday at the end of the week (as in 5-7/2 and croner-rust): 7/n is Sunday only
+      if (type === "dayOfWeek" && !this.alternativeWeekdays && start === 7) {
+        this.setPart(type, 7, result[1] || defaultValue);
+        return;
+      }
+      start = this.validatePartIndex(type, start);
+    }
+
     for (let i = start; i < this[type].length; i += steps) {
-      if (type === "year" && i === 0) continue; // There is no year 0 (OCPS 1.2: years 1-9999)
       this.setPart(type, i, result[1] || defaultValue);
     }
   }
