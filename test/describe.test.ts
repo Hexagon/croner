@@ -166,6 +166,10 @@ test("describe() - steps that do not divide the field list the values", function
     "Vid minut 0, 21 och 42 över varje heltimme.",
   );
   assertEquals(
+    describe("*/11 * * * *", {}, swedish),
+    "Vid minut 0, 11, 22, 33, 44 och 55 över varje heltimme.",
+  );
+  assertEquals(
     describe("*/22 * * * *", {}, swedish),
     "Vid minut 0, 22 och 44 över varje heltimme.",
   );
