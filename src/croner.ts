@@ -36,7 +36,7 @@ import {
   CronOptionsHandler,
   type ProtectCallbackFn,
 } from "./options.ts";
-import { isCronCallback, isFunction, unrefTimer } from "./utils.ts";
+import { isFunction, unrefTimer } from "./utils.ts";
 import { utcTime } from "./helpers/calendar.ts";
 import { type CronDescribeLanguage, describePattern, english, swedish } from "./describe.ts";
 import {
@@ -253,15 +253,10 @@ class Cron<T = undefined> {
         );
       }
       const handled = CronOptionsHandler(options);
-      if (pattern instanceof Date || (typeof pattern === "string" && pattern.indexOf(":") > 0)) {
+      if (isDatePattern(pattern)) {
         new CronDate(pattern, handled.timezone ?? handled.utcOffset);
       } else {
-        new CronPattern(pattern, handled.timezone, {
-          mode: handled.mode,
-          alternativeWeekdays: handled.alternativeWeekdays,
-          sloppyRanges: handled.sloppyRanges,
-          fixedTimeRule: handled.fixedTimeRule,
-        });
+        new CronPattern(pattern as string, handled.timezone, handled);
       }
       if (handled.timezone) new CronDate(new Date(), handled.timezone);
       return { valid: true };
@@ -316,8 +311,7 @@ class Cron<T = undefined> {
 
     // Check if we got a date, or a pattern supplied as first argument
     // Then set either this._states.once or this._states.pattern
-    const isDate = !!pattern &&
-      (pattern instanceof Date || ((typeof pattern === "string") && pattern.indexOf(":") > 0));
+    const isDate = isDatePattern(pattern);
 
     this._states = {
       kill: false,
@@ -328,20 +322,14 @@ class Cron<T = undefined> {
       currentTimeout: void 0,
       maxRuns: options ? this.options.maxRuns : void 0,
       paused: this.options.paused,
+      // A one-off job gets a placeholder pattern, in "auto" mode to avoid validation issues
       pattern: isDate
-        ? new CronPattern("* * * * *", undefined, { // Default pattern uses "auto" mode to avoid validation issues
-          mode: "auto",
-        })
-        : new CronPattern(pattern as string, this.options.timezone, {
-          mode: this.options.mode,
-          alternativeWeekdays: this.options.alternativeWeekdays,
-          sloppyRanges: this.options.sloppyRanges,
-          fixedTimeRule: this.options.fixedTimeRule,
-        }),
+        ? new CronPattern("* * * * *", undefined, { mode: "auto" })
+        : new CronPattern(pattern as string, this.options.timezone, this.options),
     };
 
     if (isDate) {
-      this._states.once = new CronDate<T>(pattern as Date | string, this.getTz());
+      this._states.once = new CronDate<T>(pattern, this.getTz());
     }
 
     // Only store the job in scheduledJobs if a name is specified in the options.
@@ -357,7 +345,7 @@ class Cron<T = undefined> {
     }
 
     // Allow shorthand scheduling
-    if (func !== void 0 && isCronCallback(func)) {
+    if (func !== void 0) {
       this.fn = func;
       this.schedule();
     }
@@ -453,24 +441,16 @@ class Cron<T = undefined> {
    * @returns true if the date matches the pattern, false otherwise
    */
   public match(date: Date | string): boolean {
-    // Handle one-off jobs (created with a specific date/time)
-    if (this._states.once) {
-      const checkDate = new CronDate<T>(date, this.getTz());
-      // Strip milliseconds for comparison
-      checkDate.ms = 0;
-      const onceDate = new CronDate<T>(
-        this._states.once,
-        this.getTz(),
-      );
-      onceDate.ms = 0;
-      return checkDate.getTime() === onceDate.getTime();
-    }
-
-    // For pattern-based jobs, check if the date matches the pattern
-    const cronDate = new CronDate<T>(date, this.getTz());
-
     // Strip milliseconds (Croner operates on second precision)
+    const cronDate = new CronDate<T>(date, this.getTz());
     cronDate.ms = 0;
+
+    // A one-off job (created with a specific date/time) matches its date only
+    if (this._states.once) {
+      const onceDate = new CronDate<T>(this._states.once);
+      onceDate.ms = 0;
+      return cronDate.getTime() === onceDate.getTime();
+    }
 
     return cronDate.match(this._states.pattern, this.options);
   }
@@ -482,11 +462,8 @@ class Cron<T = undefined> {
    * @returns Original cron pattern, or undefined for date-based jobs
    */
   public getPattern(): string | undefined {
-    // If this is a one-off job (created with a date), there is no pattern
-    if (this._states.once) {
-      return void 0;
-    }
-    return this._states.pattern ? this._states.pattern.pattern : void 0;
+    // A one-off job (created with a date) has no pattern
+    return this._states.once ? void 0 : this._states.pattern.pattern;
   }
 
   /**
@@ -498,7 +475,7 @@ class Cron<T = undefined> {
    * @returns Description of the pattern, or undefined for date-based jobs
    */
   public describe(language: CronDescribeLanguage = english): string | undefined {
-    if (this._states.once || !this._states.pattern) return void 0;
+    if (this._states.once) return void 0;
     return describePattern(this._states.pattern, !!this.options.domAndDow, language);
   }
 
@@ -715,27 +692,22 @@ class Cron<T = undefined> {
       this.getTz(),
     );
 
+    // Without the catch option, an error from the function is thrown to the caller. The option
+    // is read before the call, and the catch callback after the error.
+    const catchErrors = this.options.catch;
     try {
-      if (this.options.catch) {
+      if (this.fn !== undefined) {
+        await this.fn(this, this.options.context as T);
+      }
+    } catch (e) {
+      if (!catchErrors) throw e;
+      if (isFunction(this.options.catch)) {
         try {
-          if (this.fn !== undefined) {
-            await this.fn(this, this.options.context as T);
-          }
-        } catch (_e) {
-          if (isFunction(this.options.catch)) {
-            try {
-              Promise.resolve((this.options.catch as Function)(_e, this)).catch(() => {
-                // Ignore asynchronous callback errors without waiting for the callback to finish.
-              });
-            } catch (_catchError) {
-              // Silently ignore errors thrown by the catch callback so they do not disrupt the job execution flow or leave the blocking state stuck (including when protect is enabled).
-            }
-          }
-        }
-      } else {
-        // Trigger the function without catching
-        if (this.fn !== undefined) {
-          await this.fn(this, this.options.context as T);
+          Promise.resolve((this.options.catch as Function)(e, this)).catch(() => {
+            // Ignore asynchronous callback errors without waiting for the callback to finish.
+          });
+        } catch (_catchError) {
+          // Silently ignore errors thrown by the catch callback so they do not disrupt the job execution flow or leave the blocking state stuck (including when protect is enabled).
         }
       }
     } finally {
@@ -1084,6 +1056,14 @@ class Cron<T = undefined> {
     this._lastIntervalRun = { startAtMs: startAt.getTime(), run: previous };
     return previous;
   }
+}
+
+/**
+ * Whether the first argument of `new Cron()` is a date (a Date, or an ISO 8601 string, which has
+ * a `:`) rather than a cron pattern
+ */
+function isDatePattern(pattern: unknown): boolean {
+  return pattern instanceof Date || (typeof pattern === "string" && pattern.indexOf(":") > 0);
 }
 
 /**
