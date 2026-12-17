@@ -71,6 +71,32 @@ export const ANY_OCCURRENCE = 0b00001 | 0b00010 | 0b00100 | 0b01000 | 0b10000 | 
 export const OCCURRENCE_BITMASKS = [0b00001, 0b00010, 0b00100, 0b01000, 0b10000];
 
 /**
+ * The number of parts each mode other than "auto" accepts
+ */
+const MODE_PARTS: Record<Exclude<CronMode, "auto">, number[]> = {
+  "5-part": [5],
+  "6-part": [6],
+  "7-part": [7],
+  "5-or-6-parts": [5, 6],
+  "6-or-7-parts": [6, 7],
+};
+
+/**
+ * Valid indexes of each part, after the offset of the part: day of month and month count from 0
+ * here, years from 1 (OCPS 1.2: years 1-9999)
+ */
+const PART_INDEX_RANGES: Record<CronPatternPart, [number, number]> = {
+  second: [0, 59],
+  minute: [0, 59],
+  hour: [0, 23],
+  day: [0, 30],
+  nearestWeekdays: [0, 30],
+  month: [0, 11],
+  dayOfWeek: [0, 6],
+  year: [1, 9999],
+};
+
+/**
  * Create a CronPattern instance from pattern string ('* * * * * *')
  * @constructor
  * @param {string} pattern - Input pattern
@@ -172,40 +198,15 @@ class CronPattern {
       );
     }
 
-    // Enforce mode-specific pattern length validation
+    // Enforce mode-specific pattern length validation. A mode that allows 5 or 6 parts, but not
+    // 7, gets a wildcard year from the normalization below, and a 5-part pattern gets second 0.
     if (this.mode !== "auto") {
-      let expectedParts: number | number[];
-
-      switch (this.mode) {
-        case "5-part":
-          expectedParts = 5;
-          break;
-        case "6-part":
-          expectedParts = 6;
-          break;
-        case "7-part":
-          expectedParts = 7;
-          break;
-        case "5-or-6-parts":
-          expectedParts = [5, 6];
-          break;
-        case "6-or-7-parts":
-          expectedParts = [6, 7];
-          break;
-        default:
-          expectedParts = 0; // Should not reach here
-      }
-
-      const isValid = Array.isArray(expectedParts)
-        ? expectedParts.includes(originalPartCount)
-        : originalPartCount === expectedParts;
-
-      if (!isValid) {
-        const expectedStr = Array.isArray(expectedParts)
-          ? expectedParts.join(" or ")
-          : expectedParts.toString();
+      const expectedParts = MODE_PARTS[this.mode] ?? [0];
+      if (!expectedParts.includes(originalPartCount)) {
         throw new TypeError(
-          `CronPattern: mode '${this.mode}' requires exactly ${expectedStr} parts, but pattern '${this.pattern}' has ${originalPartCount} parts.`,
+          `CronPattern: mode '${this.mode}' requires exactly ${
+            expectedParts.join(" or ")
+          } parts, but pattern '${this.pattern}' has ${originalPartCount} parts.`,
         );
       }
     }
@@ -302,34 +303,6 @@ class CronPattern {
 
     // Check for starDOW, the first list item decides as for day-of-month
     this.starDOW = parts[5].split(",")[0] === "*";
-
-    // Apply mode-specific overrides
-    switch (this.mode) {
-      case "5-part":
-        // Traditional 5-field cron: minute-level precision
-        // Force seconds to 0 and years to wildcard
-        parts[0] = "0";
-        parts[6] = "*";
-        break;
-      case "6-part":
-        // Extended 6-field cron: second-level precision, but no year constraints
-        // Force years to wildcard
-        parts[6] = "*";
-        break;
-      case "5-or-6-parts":
-        // Accept 5 or 6 parts: force years to wildcard
-        // If original was 5 parts, seconds will be 0 (added by normalization)
-        parts[6] = "*";
-        break;
-      case "6-or-7-parts":
-        // Accept 6 or 7 parts: no additional overrides needed
-        // Pattern is used as-is
-        break;
-      case "7-part":
-      case "auto":
-        // Use pattern as-is
-        break;
-    }
 
     // Check part content
     this.throwAtIllegalCharacters(parts, written);
@@ -483,44 +456,18 @@ class CronPattern {
    * @returns The normalized index (dayOfWeek 7 -> 0 when not using alternativeWeekdays).
    */
   private validatePartIndex(part: CronPatternPart, index: number): number {
-    // Special handling for dayOfWeek
-    if (part === "dayOfWeek") {
-      // SUN can both be 7 and 0, normalize to 0 here. Not in Quartz mode, where 7 is SAT and
-      // index 7 comes from an 8.
-      if (index === 7 && !this.alternativeWeekdays) index = 0;
-      if (index < 0 || index > 6) {
-        throw new RangeError("CronPattern: Invalid value for " + this.writtenValue(part, index));
-      }
-      return index;
-    }
+    // SUN can both be 7 and 0, normalize to 0 here. Not in Quartz mode, where 7 is SAT and
+    // index 7 comes from an 8.
+    if (part === "dayOfWeek" && index === 7 && !this.alternativeWeekdays) index = 0;
 
-    // Validate the value for the specified part.
-    if (part === "second" || part === "minute") {
-      if (index < 0 || index >= 60) {
-        throw new RangeError("CronPattern: Invalid value for " + this.writtenValue(part, index));
-      }
-    } else if (part === "hour") {
-      if (index < 0 || index >= 24) {
-        throw new RangeError("CronPattern: Invalid value for " + this.writtenValue(part, index));
-      }
-    } else if (part === "day" || part === "nearestWeekdays") {
-      if (index < 0 || index >= 31) {
-        throw new RangeError("CronPattern: Invalid value for " + this.writtenValue(part, index));
-      }
-    } else if (part === "month") {
-      if (index < 0 || index >= 12) {
-        throw new RangeError("CronPattern: Invalid value for " + this.writtenValue(part, index));
-      }
-    } else if (part === "year") {
+    const [min, max] = PART_INDEX_RANGES[part];
+    if (index < min || index > max) {
       // OCPS 1.2/1.4: Year field with recommended range 1-9999
-      if (index < 1 || index >= 10000) {
-        throw new RangeError(
-          "CronPattern: Invalid value for " + this.writtenValue(part, index) +
-            " (supported range: 1-9999)",
-        );
-      }
+      throw new RangeError(
+        "CronPattern: Invalid value for " + this.writtenValue(part, index) +
+          (part === "year" ? " (supported range: 1-9999)" : ""),
+      );
     }
-
     return index;
   }
 
@@ -681,13 +628,10 @@ class CronPattern {
 
     const [, lowerMatch, upperMatch, stepMatch] = matches;
 
+    // The regular expression only lets digits through, so these are numbers
     const lower = parseInt(lowerMatch, 10) + valueIndexOffset;
     const upper = parseInt(upperMatch, 10) + valueIndexOffset;
     const steps = parseInt(stepMatch, 10);
-
-    this.validateNotNaN(lower, "CronPattern: Syntax error, illegal lower range (NaN)");
-    this.validateNotNaN(upper, "CronPattern: Syntax error, illegal upper range (NaN)");
-    this.validateNotNaN(steps, "CronPattern: Syntax error, illegal stepping: (NaN)");
 
     const end = this.rangeEnd(lower, upper, type);
     this.validateRange(lower, end, steps, type, conf);
@@ -777,7 +721,7 @@ class CronPattern {
   private handleStepping(
     conf: string,
     type: CronPatternPart,
-    _valueIndexOffset: number,
+    valueIndexOffset: number,
     defaultValue: number,
   ) {
     if (conf.toUpperCase().includes("W")) {
@@ -818,7 +762,7 @@ class CronPattern {
     const isWildcard = split[0] === "*";
     let start = 0;
     if (!isWildcard) {
-      start = CronPattern.toNumber(split[0]) + _valueIndexOffset;
+      start = CronPattern.toNumber(split[0]) + valueIndexOffset;
       this.validateNotNaN(start, "CronPattern: Syntax error, illegal stepping start (NaN)");
     }
 

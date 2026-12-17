@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- Internal clean-up of the source, with no change in behavior: shared helpers instead of
+  duplicated code, table-driven pattern validation, and dead code removed. `isNthWeekdayOfMonth`
+  computes the occurrence instead of counting day by day.
+
 ### Fixed
 
 - `Cron.validate()` returned `{ valid: true }` for options that are not an object, such as a

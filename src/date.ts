@@ -225,34 +225,14 @@ class CronDate<T = undefined> {
    * @return True if the date is the nth occurrence of its weekday, false otherwise.
    */
   private isNthWeekdayOfMonth(year: number, month: number, day: number, nth: number): boolean {
-    const date = new Date(utcTime(year, month, day));
-    const weekday = date.getUTCDay();
-
-    // Count occurrences of the weekday up to and including the current date
-    let count = 0;
-    for (let d = 1; d <= day; d++) {
-      if (new Date(utcTime(year, month, d)).getUTCDay() === weekday) {
-        count++;
-      }
-    }
-
-    // Check for nth occurrence
-    if (nth & ANY_OCCURRENCE && OCCURRENCE_BITMASKS[count - 1] & nth) {
+    // The same weekday comes every 7 days, so day 1-7 is its first occurrence, day 8-14 the second
+    const occurrence = Math.floor((day - 1) / 7);
+    if (OCCURRENCE_BITMASKS[occurrence] & nth) {
       return true;
     }
 
-    // Check for last occurrence
-    if (nth & LAST_OCCURRENCE) {
-      const daysInMonth = this.getLastDayOfMonth(year, month);
-      for (let d = day + 1; d <= daysInMonth; d++) {
-        if (new Date(utcTime(year, month, d)).getUTCDay() === weekday) {
-          return false; // There's another occurrence of the same weekday later in the month
-        }
-      }
-      return true; // The current date is the last occurrence of the weekday in the month
-    }
-
-    return false;
+    // The last occurrence, if the same weekday does not come again in the month
+    return !!(nth & LAST_OCCURRENCE) && day + 7 > this.getLastDayOfMonth(year, month);
   }
 
   /**
@@ -267,13 +247,8 @@ class CronDate<T = undefined> {
 	 */
     if (this.tz !== void 0) {
       if (typeof this.tz === "number") {
-        this.ms = inDate.getUTCMilliseconds();
-        this.second = inDate.getUTCSeconds();
-        this.minute = inDate.getUTCMinutes() + this.tz;
-        this.hour = inDate.getUTCHours();
-        this.day = inDate.getUTCDate();
-        this.month = inDate.getUTCMonth();
-        this.year = inDate.getUTCFullYear();
+        this.fromUTCFields(inDate);
+        this.minute += this.tz;
         // Minute could be out of bounds, apply
         this.apply();
       } else {
@@ -305,6 +280,19 @@ class CronDate<T = undefined> {
       this.year = inDate.getFullYear();
       this.cacheInstant(inDate.getTime() - this.ms);
     }
+  }
+
+  /**
+   * Sets internals to the UTC date and time of a Date
+   */
+  private fromUTCFields(d: Date) {
+    this.ms = d.getUTCMilliseconds();
+    this.second = d.getUTCSeconds();
+    this.minute = d.getUTCMinutes();
+    this.hour = d.getUTCHours();
+    this.day = d.getUTCDate();
+    this.month = d.getUTCMonth();
+    this.year = d.getUTCFullYear();
   }
 
   /**
@@ -363,13 +351,7 @@ class CronDate<T = undefined> {
       const d = new Date(0);
       d.setUTCFullYear(this.year, this.month, this.day);
       d.setUTCHours(this.hour, this.minute, this.second, this.ms);
-      this.ms = d.getUTCMilliseconds();
-      this.second = d.getUTCSeconds();
-      this.minute = d.getUTCMinutes();
-      this.hour = d.getUTCHours();
-      this.day = d.getUTCDate();
-      this.month = d.getUTCMonth();
-      this.year = d.getUTCFullYear();
+      this.fromUTCFields(d);
       return true;
     } else {
       return false;
@@ -387,30 +369,11 @@ class CronDate<T = undefined> {
       }
 
       // Otherwise it is wall clock time at the UTC offset of the job
-      const inDate = fromTZISO(str, "Etc/UTC");
-      this.ms = inDate.getUTCMilliseconds();
-      this.second = inDate.getUTCSeconds();
-      this.minute = inDate.getUTCMinutes();
-      this.hour = inDate.getUTCHours();
-      this.day = inDate.getUTCDate();
-      this.month = inDate.getUTCMonth();
-      this.year = inDate.getUTCFullYear();
+      this.fromUTCFields(fromTZISO(str, "Etc/UTC"));
       this.apply();
     } else {
       return this.fromDate(fromTZISO(str, this.tz));
     }
-  }
-
-  /**
-   * Find next match of current part
-   */
-  private findNext(
-    options: CronOptions<T>,
-    target: RecursionTarget,
-    pattern: CronPattern,
-    offset: number,
-  ): number {
-    return this._findMatch(options, target, pattern, offset, 1);
   }
 
   /**
@@ -644,7 +607,13 @@ class CronDate<T = undefined> {
     }
 
     // Find next month (or whichever part we're at)
-    const res = this.findNext(options, RecursionSteps[doing][0], pattern, RecursionSteps[doing][2]);
+    const res = this._findMatch(
+      options,
+      RecursionSteps[doing][0],
+      pattern,
+      RecursionSteps[doing][2],
+      1,
+    );
 
     // Month (or whichever part we're at) changed
     if (res > 1) {
@@ -857,11 +826,12 @@ class CronDate<T = undefined> {
     }
 
     // Find previous match for current component
-    const res = this.findPrevious(
+    const res = this._findMatch(
       options,
       RecursionSteps[doing][0],
       pattern,
       RecursionSteps[doing][2],
+      -1,
     );
 
     // Component changed
@@ -1032,27 +1002,6 @@ class CronDate<T = undefined> {
   }
 
   /**
-   * Find previous match for a specific component going backwards in time.
-   * This is the backward equivalent of the findNext() method.
-   *
-   * @param options Cron options
-   * @param target Target property (second, minute, hour, day, month)
-   * @param pattern Pattern to use
-   * @param offset Offset to use
-   * @returns Status code: 1 = same value matches, 2 = value changed to earlier value, 3 = no match found
-   *
-   * @private
-   */
-  private findPrevious(
-    options: CronOptions<T>,
-    target: RecursionTarget,
-    pattern: CronPattern,
-    offset: number,
-  ): number {
-    return this._findMatch(options, target, pattern, offset, -1);
-  }
-
-  /**
    * Convert current state back to a javascript Date()
    *
    * @param internal If this is an internal call
@@ -1145,7 +1094,7 @@ class CronDate<T = undefined> {
       }
     }
 
-    // Check each component using the existing findNext logic
+    // Check each component using the same day logic as _findMatch
     // by checking if each component at its current value matches
     for (let doing = 0; doing < RecursionSteps.length; doing++) {
       const target = RecursionSteps[doing][0];
