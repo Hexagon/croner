@@ -21,9 +21,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - Completed jobs (one-off jobs after firing, jobs whose `maxRuns` are exhausted, or jobs past
-  `stopAt`) are now automatically stopped and removed from `scheduledJobs`. `isStopped()` already
-  returns `true` during the final run, and a one-off job created with a past date is stopped on
-  creation (#485).
+  `stopAt`) are now automatically stopped and removed from `scheduledJobs`. In the final run,
+  `isStopped()` returns `true` once the callback has awaited something (it is still `false` in the
+  synchronous part), and a one-off job created with a past date is stopped on creation (#485).
+  The name of a completed job can be used again, so code that looks a job up in `scheduledJobs`
+  before creating it by name will create and run it again.
+- Stepped ranges (`start-end/step`) now throw a `RangeError` when the end is outside the field,
+  also when the step never reaches it. Patterns that ran before now fail when the job is created,
+  such as `1-60/10 * * * *` (minute 60), `0 1-24/2 * * *` (hour 24), `0 0 * * 0-8/3` (day of
+  week 8), `50-99/55 * * * *` and `0 0 0 1 1 * 9999-10005/10`. Use the field's maximum instead
+  (`1-59/10`, `1-23/2`). Sunday as `7` in standard mode (`5-7/3`) and wrapped
+  `alternativeWeekdays` ranges (`SAT-SUN/2`) are unchanged.
 
 ### Removed
 
@@ -79,12 +87,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   time grew as the job ran: a job with `* * * * * *`, `interval: 2` and a `startAt` 30 days ago
   blocked the event loop for seconds on every run. The search now continues from the last run it
   found, so only the first one walks all runs since `startAt`.
-- Validation of stepped ranges (`start-end/step`) is now stricter: the upper bound is always
-  validated against the field's allowed range, even when `start + step > end` skips past it.
-  Patterns that were silently accepted before (such as `50-99/55 * * * *`, `0 20-35/20 * * *`,
-  `0 0 * * 7-8/2` with `alternativeWeekdays: true`, or `0 0 0 1 1 * 9999-10005/10`) now throw a
-  `RangeError`. Valid Sunday `7` in standard mode (`5-7/3`) and wrapped `alternativeWeekdays`
-  ranges (`SAT-SUN/2`) are unchanged.
 - With `interval` and a `startAt` in the future, the first run was at `startAt` even when the
   pattern does not match it: `0 0 12 * * *` with `interval: 3600` and `startAt` at 10:30 ran at
   10:30. This applied to the scheduler, `nextRun()`, `nextRuns()`, `msToNext()` and
