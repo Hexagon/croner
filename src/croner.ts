@@ -692,17 +692,18 @@ class Cron<T = undefined> {
       this.getTz(),
     );
 
-    // Without the catch option, an error from the function is thrown to the caller
-    const catchOption = this.options.catch;
+    // Without the catch option, an error from the function is thrown to the caller. The option
+    // is read before the call, and the catch callback after the error.
+    const catchErrors = this.options.catch;
     try {
       if (this.fn !== undefined) {
         await this.fn(this, this.options.context as T);
       }
     } catch (e) {
-      if (!catchOption) throw e;
-      if (isFunction(catchOption)) {
+      if (!catchErrors) throw e;
+      if (isFunction(this.options.catch)) {
         try {
-          Promise.resolve((catchOption as Function)(e, this)).catch(() => {
+          Promise.resolve((this.options.catch as Function)(e, this)).catch(() => {
             // Ignore asynchronous callback errors without waiting for the callback to finish.
           });
         } catch (_catchError) {

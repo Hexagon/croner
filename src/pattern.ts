@@ -198,10 +198,12 @@ class CronPattern {
       );
     }
 
-    // Enforce mode-specific pattern length validation. A mode that allows 5 or 6 parts, but not
-    // 7, gets a wildcard year from the normalization below, and a 5-part pattern gets second 0.
+    // Enforce mode-specific pattern length validation. The padding below (second 0, year *) then
+    // gives each mode its values, so no mode needs overrides of its own.
     if (this.mode !== "auto") {
-      const expectedParts = MODE_PARTS[this.mode] ?? [0];
+      const expectedParts = Object.prototype.hasOwnProperty.call(MODE_PARTS, this.mode)
+        ? MODE_PARTS[this.mode]
+        : [0];
       if (!expectedParts.includes(originalPartCount)) {
         throw new TypeError(
           `CronPattern: mode '${this.mode}' requires exactly ${
