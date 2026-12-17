@@ -224,7 +224,13 @@ function setValues(field: number[], offset = 0, from = 0): number[] {
  * @param min Smallest valid value
  * @param max Largest valid value
  */
-function wildcardStep(values: number[], origin: number, min: number, max: number): number {
+function wildcardStep(
+  values: number[],
+  origin: number,
+  min: number,
+  max: number,
+  wraps = true,
+): number {
   if (values.length < 3) return 0;
   const step = values[1] - values[0];
   if (step < 2) return 0;
@@ -234,6 +240,7 @@ function wildcardStep(values: number[], origin: number, min: number, max: number
     if (value !== expected) return 0;
     expected += step;
   }
+  if (wraps) return expected === max + 1 ? step : 0;
   return expected > max ? step : 0;
 }
 
@@ -386,7 +393,7 @@ function describeYear(pattern: CronPattern, lang: CronDescribeLanguage): string 
   if (pattern.starYear) return "";
   const years = setValues(pattern.year, 0, 1);
   if (years.length === 9999) return "";
-  const step = wildcardStep(years, 0, 1, 9999);
+  const step = wildcardStep(years, 0, 1, 9999, false);
   if (step) return lang.inPhrase(lang.everyXYears(step));
   return lang.inPhrase(lang.yearPhrase(numberList(years, lang)));
 }
