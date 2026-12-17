@@ -374,6 +374,16 @@ test("validate() does not throw for a pattern that is not a string", function ()
   });
 });
 
+test("validate() reports options that are not an object, as new Cron() does", function () {
+  const message =
+    "Cron: Invalid argument passed for optionsIn. Should be one of function, or object (options).";
+  for (const options of ["Europe/Stockholm", 5, true]) {
+    const notAnObject = options as unknown as CronOptions<unknown>;
+    assertEquals(Cron.validate("* * * * *", notAnObject), { valid: false, message });
+    assertThrows(() => new Cron("* * * * *", notAnObject), Error, message);
+  }
+});
+
 test("validate() does not throw when reading an option throws something other than an error", function () {
   for (const thrown of [null, "not an error"]) {
     const options = {

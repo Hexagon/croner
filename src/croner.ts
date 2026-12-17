@@ -247,6 +247,11 @@ class Cron<T = undefined> {
    */
   static validate(pattern: string | Date, options?: CronOptions<unknown>): CronValidation {
     try {
+      if (options !== void 0 && typeof options !== "object" && !isFunction(options)) {
+        throw new Error(
+          "Cron: Invalid argument passed for optionsIn. Should be one of function, or object (options).",
+        );
+      }
       const handled = CronOptionsHandler(options);
       if (pattern instanceof Date || (typeof pattern === "string" && pattern.indexOf(":") > 0)) {
         new CronDate(pattern, handled.timezone ?? handled.utcOffset);
