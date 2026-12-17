@@ -5,6 +5,15 @@ All notable changes to Croner will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `Cron.validate()` returned `{ valid: true }` for options that are not an object, such as a
+  timezone string (`Cron.validate("* * * * *", "Europe/Stockholm")`), a number or a boolean,
+  which `new Cron()` rejects. It now returns `{ valid: false, message }` with the constructor's
+  message (#524).
+
 ## [11.2.0] - 2026-12-17
 
 ### Added
