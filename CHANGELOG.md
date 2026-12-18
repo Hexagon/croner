@@ -29,6 +29,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   04:00. They now count from the last run on the `startAt` grid at or before the date, as the
   scheduler does, and give 03:00. Without `startAt` nothing changes (#527, #534).
 
+### Documentation
+
+- The README says that with `interval` and no `startAt`, the date passed to `nextRun()`,
+  `nextRuns()`, `msToNext()` and `enumerate()` counts as the previous run, so the next run is at
+  least `interval` seconds after it (#527).
+
 ## [11.2.0] - 2026-12-17
 
 ### Added
