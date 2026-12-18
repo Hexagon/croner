@@ -197,6 +197,45 @@ test("Valid interval should give correct run times", function () {
   assertEquals(nextRuns[1].getSeconds(), 0);
 });
 
+test("nextRuns(date) with interval and startAt stays on the startAt grid", function () {
+  // The scheduler runs at 01:00, 03:00 and 05:00 Europe/Stockholm time, so
+  // from 02:00 local time the next run is 03:00, not 04:00
+  const options = {
+    interval: 7200,
+    startAt: "2026-06-01T01:00:00",
+    timezone: "Europe/Stockholm",
+  };
+  assertEquals(
+    new Cron("0 * * * *", options).nextRuns(3, new Date("2026-05-31T20:00:00Z")),
+    [
+      new Date("2026-05-31T23:00:00Z"),
+      new Date("2026-06-01T01:00:00Z"),
+      new Date("2026-06-01T03:00:00Z"),
+    ],
+  );
+  assertEquals(
+    new Cron("0 * * * *", options).nextRuns(3, new Date("2026-06-01T00:00:00Z")),
+    [
+      new Date("2026-06-01T01:00:00Z"),
+      new Date("2026-06-01T03:00:00Z"),
+      new Date("2026-06-01T05:00:00Z"),
+    ],
+  );
+  // A reference exactly on a grid run gives the following grid run
+  assertEquals(
+    new Cron("0 * * * *", options).nextRun(new Date("2026-05-31T23:00:00Z")),
+    new Date("2026-06-01T01:00:00Z"),
+  );
+  // enumerate() and msToNext() follow the same grid
+  const job = new Cron("0 * * * *", options);
+  const reference = new Date("2026-06-01T00:00:00Z");
+  assertEquals(job.msToNext(reference), 60 * 60 * 1000);
+  const iterator = job.enumerate(reference);
+  assertEquals(iterator.peek(), new Date("2026-06-01T01:00:00Z"));
+  assertEquals(iterator.next().value, new Date("2026-06-01T01:00:00Z"));
+  assertEquals(iterator.next().value, new Date("2026-06-01T03:00:00Z"));
+});
+
 test("The number of run times returned by enumerate() should not be more than maxRuns", function () {
   let nextRuns = new Cron("* * * * * *", { maxRuns: 5 }).nextRuns(10);
 

@@ -129,6 +129,11 @@ job.getOnce(); 		// Returns the original run-once date (Date or null)
 job.describe(); 	// Describes the pattern in words, e.g. "At 12:00, on Monday." Pass `swedish` or your own phrases for another language.
 ```
 
+With the `interval` option and no `startAt`, a date supplied to `nextRun()`, `nextRuns()`,
+`enumerate()` or `msToNext()` counts as the previous run, so the next run is at least
+`interval` seconds after it. With `startAt` the runs are on the grid counted from `startAt`,
+and a supplied date only selects where on that grid to start looking.
+
 #### Control functions
 
 ```javascript

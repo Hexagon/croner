@@ -36,7 +36,7 @@ import {
   CronOptionsHandler,
   type ProtectCallbackFn,
 } from "./options.ts";
-import { isCronCallback, isFunction, unrefTimer } from "./utils.ts";
+import { isFunction, unrefTimer } from "./utils.ts";
 import { utcTime } from "./helpers/calendar.ts";
 import { type CronDescribeLanguage, describePattern, english, swedish } from "./describe.ts";
 import {
@@ -175,8 +175,9 @@ class Cron<T = undefined> {
   private _nextTarget(
     reference: CronDate<T> | Date | string | null | undefined,
     now: Date,
+    referenceIsStart = false,
   ): Date | null {
-    const next = this._next(reference, now);
+    const next = this._next(reference, now, undefined, referenceIsStart);
     return next ? next.getDate(false) : null;
   }
 
@@ -247,16 +248,16 @@ class Cron<T = undefined> {
    */
   static validate(pattern: string | Date, options?: CronOptions<unknown>): CronValidation {
     try {
+      if (options !== void 0 && typeof options !== "object" && !isFunction(options)) {
+        throw new Error(
+          "Cron: Invalid argument passed for optionsIn. Should be one of function, or object (options).",
+        );
+      }
       const handled = CronOptionsHandler(options);
-      if (pattern instanceof Date || (typeof pattern === "string" && pattern.indexOf(":") > 0)) {
+      if (isDatePattern(pattern)) {
         new CronDate(pattern, handled.timezone ?? handled.utcOffset);
       } else {
-        new CronPattern(pattern, handled.timezone, {
-          mode: handled.mode,
-          alternativeWeekdays: handled.alternativeWeekdays,
-          sloppyRanges: handled.sloppyRanges,
-          fixedTimeRule: handled.fixedTimeRule,
-        });
+        new CronPattern(pattern as string, handled.timezone, handled);
       }
       if (handled.timezone) new CronDate(new Date(), handled.timezone);
       return { valid: true };
@@ -311,8 +312,7 @@ class Cron<T = undefined> {
 
     // Check if we got a date, or a pattern supplied as first argument
     // Then set either this._states.once or this._states.pattern
-    const isDate = !!pattern &&
-      (pattern instanceof Date || ((typeof pattern === "string") && pattern.indexOf(":") > 0));
+    const isDate = isDatePattern(pattern);
 
     this._states = {
       kill: false,
@@ -323,20 +323,14 @@ class Cron<T = undefined> {
       currentTimeout: void 0,
       maxRuns: options ? this.options.maxRuns : void 0,
       paused: this.options.paused,
+      // A one-off job gets a placeholder pattern, in "auto" mode to avoid validation issues
       pattern: isDate
-        ? new CronPattern("* * * * *", undefined, { // Default pattern uses "auto" mode to avoid validation issues
-          mode: "auto",
-        })
-        : new CronPattern(pattern as string, this.options.timezone, {
-          mode: this.options.mode,
-          alternativeWeekdays: this.options.alternativeWeekdays,
-          sloppyRanges: this.options.sloppyRanges,
-          fixedTimeRule: this.options.fixedTimeRule,
-        }),
+        ? new CronPattern("* * * * *", undefined, { mode: "auto" })
+        : new CronPattern(pattern as string, this.options.timezone, this.options),
     };
 
     if (isDate) {
-      this._states.once = new CronDate<T>(pattern as Date | string, this.getTz());
+      this._states.once = new CronDate<T>(pattern, this.getTz());
     }
 
     // Only store the job in scheduledJobs if a name is specified in the options.
@@ -352,7 +346,7 @@ class Cron<T = undefined> {
     }
 
     // Allow shorthand scheduling
-    if (func !== void 0 && isCronCallback(func)) {
+    if (func !== void 0) {
       this.fn = func;
       this.schedule();
     }
@@ -367,7 +361,7 @@ class Cron<T = undefined> {
    * @returns The next run time as a Date object, or null if there is no next run.
    */
   public nextRun(prev?: CronDate<T> | Date | string | null): Date | null {
-    return this._nextTarget(prev, new Date());
+    return this._nextTarget(prev, new Date(), prev != null);
   }
 
   /**
@@ -382,7 +376,7 @@ class Cron<T = undefined> {
       n = this._states.maxRuns;
     }
     const startingDate = previous || this._states.currentRun || undefined;
-    return this._enumerateRuns(n, startingDate, "next");
+    return this._enumerateRuns(n, startingDate, "next", previous !== undefined);
   }
 
   /**
@@ -426,14 +420,19 @@ class Cron<T = undefined> {
     n: number,
     startDate: CronDate<T> | Date | string | undefined | null,
     direction: "next" | "previous",
+    startDateIsStart = false,
   ): Date[] {
     const enumeration: Date[] = [];
     const now = new Date();
     let current: CronDate<T> | Date | string | undefined | null = startDate;
+    let referenceIsStart = startDateIsStart;
     while (n-- > 0) {
       const run = direction === "next"
-        ? this._nextTarget(current, now)
+        ? this._nextTarget(current, now, referenceIsStart)
         : this._previousTarget(current, now);
+      // Only the supplied start date is a plain reference, the runs after it
+      // are previous runs, so the minimum interval counts from them
+      referenceIsStart = false;
       if (!run) break;
       enumeration.push(run);
       current = run;
@@ -448,24 +447,16 @@ class Cron<T = undefined> {
    * @returns true if the date matches the pattern, false otherwise
    */
   public match(date: Date | string): boolean {
-    // Handle one-off jobs (created with a specific date/time)
-    if (this._states.once) {
-      const checkDate = new CronDate<T>(date, this.getTz());
-      // Strip milliseconds for comparison
-      checkDate.ms = 0;
-      const onceDate = new CronDate<T>(
-        this._states.once,
-        this.getTz(),
-      );
-      onceDate.ms = 0;
-      return checkDate.getTime() === onceDate.getTime();
-    }
-
-    // For pattern-based jobs, check if the date matches the pattern
-    const cronDate = new CronDate<T>(date, this.getTz());
-
     // Strip milliseconds (Croner operates on second precision)
+    const cronDate = new CronDate<T>(date, this.getTz());
     cronDate.ms = 0;
+
+    // A one-off job (created with a specific date/time) matches its date only
+    if (this._states.once) {
+      const onceDate = new CronDate<T>(this._states.once);
+      onceDate.ms = 0;
+      return cronDate.getTime() === onceDate.getTime();
+    }
 
     return cronDate.match(this._states.pattern, this.options);
   }
@@ -477,11 +468,8 @@ class Cron<T = undefined> {
    * @returns Original cron pattern, or undefined for date-based jobs
    */
   public getPattern(): string | undefined {
-    // If this is a one-off job (created with a date), there is no pattern
-    if (this._states.once) {
-      return void 0;
-    }
-    return this._states.pattern ? this._states.pattern.pattern : void 0;
+    // A one-off job (created with a date) has no pattern
+    return this._states.once ? void 0 : this._states.pattern.pattern;
   }
 
   /**
@@ -493,7 +481,7 @@ class Cron<T = undefined> {
    * @returns Description of the pattern, or undefined for date-based jobs
    */
   public describe(language: CronDescribeLanguage = english): string | undefined {
-    if (this._states.once || !this._states.pattern) return void 0;
+    if (this._states.once) return void 0;
     return describePattern(this._states.pattern, !!this.options.domAndDow, language);
   }
 
@@ -559,7 +547,7 @@ class Cron<T = undefined> {
    */
   public msToNext(prev?: CronDate<T> | Date | string): number | null {
     const now = new Date();
-    const next = this._nextTarget(prev, now);
+    const next = this._nextTarget(prev, now, prev != null);
     return next ? next.getTime() - this._toMs(prev ?? now) : null;
   }
 
@@ -710,27 +698,22 @@ class Cron<T = undefined> {
       this.getTz(),
     );
 
+    // Without the catch option, an error from the function is thrown to the caller. The option
+    // is read before the call, and the catch callback after the error.
+    const catchErrors = this.options.catch;
     try {
-      if (this.options.catch) {
+      if (this.fn !== undefined) {
+        await this.fn(this, this.options.context as T);
+      }
+    } catch (e) {
+      if (!catchErrors) throw e;
+      if (isFunction(this.options.catch)) {
         try {
-          if (this.fn !== undefined) {
-            await this.fn(this, this.options.context as T);
-          }
-        } catch (_e) {
-          if (isFunction(this.options.catch)) {
-            try {
-              Promise.resolve((this.options.catch as Function)(_e, this)).catch(() => {
-                // Ignore asynchronous callback errors without waiting for the callback to finish.
-              });
-            } catch (_catchError) {
-              // Silently ignore errors thrown by the catch callback so they do not disrupt the job execution flow or leave the blocking state stuck (including when protect is enabled).
-            }
-          }
-        }
-      } else {
-        // Trigger the function without catching
-        if (this.fn !== undefined) {
-          await this.fn(this, this.options.context as T);
+          Promise.resolve((this.options.catch as Function)(e, this)).catch(() => {
+            // Ignore asynchronous callback errors without waiting for the callback to finish.
+          });
+        } catch (_catchError) {
+          // Silently ignore errors thrown by the catch callback so they do not disrupt the job execution flow or leave the blocking state stuck (including when protect is enabled).
         }
       }
     } finally {
@@ -797,6 +780,7 @@ class Cron<T = undefined> {
     previousRun?: CronDate<T> | Date | string | null,
     now?: Date,
     bounds?: { startAt?: CronDate<T>; stopAt?: CronDate<T> },
+    referenceIsStart = false,
   ) {
     const startAt = bounds ? bounds.startAt : this._startAt;
     const stopAt = bounds ? bounds.stopAt : this._stopAt;
@@ -813,6 +797,28 @@ class Cron<T = undefined> {
 
     // Search from the exact reference instant
     let referenceMs = this._toMs(previousRun ?? now ?? new Date());
+
+    // With startAt and interval the runs are on the grid counted from
+    // startAt, so a date supplied to nextRun(), nextRuns(), enumerate() or
+    // msToNext() must not be treated as the previous run: that would give
+    // times the scheduler never runs at. Search from the last grid run at
+    // or before the reference instead. Without startAt the supplied date
+    // keeps counting as the previous run, as before
+    if (
+      referenceIsStart && previousRun && this.options.interval && startAt &&
+      !this._states.once && referenceMs >= startAt.getTime()
+    ) {
+      const lastGridRun = this._calculatePreviousRun(startAt, new Date(referenceMs));
+      if (lastGridRun) {
+        previousRun = lastGridRun;
+        referenceMs = lastGridRun.getTime();
+        hasPreviousRun = true;
+      } else {
+        // The first grid run is still ahead of the reference
+        referenceMs = startAt.getTime() - 1000;
+        hasPreviousRun = false;
+      }
+    }
 
     // Previous run should never be before startAt
     if (startAt && referenceMs < startAt.getTime()) {
@@ -1082,6 +1088,14 @@ class Cron<T = undefined> {
 }
 
 /**
+ * Whether the first argument of `new Cron()` is a date (a Date, or an ISO 8601 string, which has
+ * a `:`) rather than a cron pattern
+ */
+function isDatePattern(pattern: unknown): boolean {
+  return pattern instanceof Date || (typeof pattern === "string" && pattern.indexOf(":") > 0);
+}
+
+/**
  * A copy of a date, with its wall clock time moved a number of calendar days
  */
 function shiftDays<T>(date: CronDate<T>, days: number): CronDate<T> {
@@ -1106,6 +1120,8 @@ class CronIterator<T = undefined> implements Iterator<Date, undefined>, Iterable
   private cron: Cron<T>;
   /** Last returned date, or the user supplied start date */
   private cursor!: Date | string | undefined;
+  /** True while the cursor is the user supplied start date, not a returned run */
+  private cursorIsStart!: boolean;
   /** Time of creation or reset, used as reference while there is no cursor */
   private now!: Date;
   private done!: boolean;
@@ -1134,12 +1150,13 @@ class CronIterator<T = undefined> implements Iterator<Date, undefined>, Iterable
       this.done = true;
       return { value: undefined, done: true };
     }
-    const nextDate = this.cron["_nextTarget"](this.cursor, this.now);
+    const nextDate = this.cron["_nextTarget"](this.cursor, this.now, this.cursorIsStart);
     if (nextDate === null) {
       this.done = true;
       return { value: undefined, done: true };
     }
     this.cursor = nextDate;
+    this.cursorIsStart = false;
     this.remainingRuns--;
     return { value: nextDate, done: false };
   }
@@ -1153,7 +1170,7 @@ class CronIterator<T = undefined> implements Iterator<Date, undefined>, Iterable
     if (this.done || this.remainingRuns <= 0) {
       return null;
     }
-    return this.cron["_nextTarget"](this.cursor, this.now);
+    return this.cron["_nextTarget"](this.cursor, this.now, this.cursorIsStart);
   }
 
   /**
@@ -1167,6 +1184,7 @@ class CronIterator<T = undefined> implements Iterator<Date, undefined>, Iterable
     this.cursor = newStartAt instanceof Date
       ? new Date(newStartAt.getTime())
       : newStartAt ?? undefined;
+    this.cursorIsStart = newStartAt != null;
     this.now = new Date();
     this.done = false;
     this.remainingRuns = this.initialMaxRuns;
