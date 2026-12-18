@@ -1,104 +1,53 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
 import { Cron, scheduledJobs } from "../src/croner.ts";
-import { sleep, timeout } from "./utils.ts";
+import { shouldNotThrow, shouldThrow, sleep, testEach, timeout } from "./utils.ts";
 
-test("new Cron(...) should not throw", function () {
-  let scheduler = new Cron("* * * * * *");
-  scheduler.nextRun();
-});
+shouldNotThrow([
+  ["new Cron(...) should not throw", () => new Cron("* * * * * *").nextRun()],
+  [
+    "Valid months should not throw",
+    () => new Cron("* * * * 1,2,3,4,5,6,7,8,9,10,11,12 *").nextRun(),
+  ],
+  [
+    "Options as second argument should not throw",
+    () => new Cron("* * * * * *", { maxRuns: 1 }).nextRun(),
+  ],
+  ["Valid weekdays should not throw", () => new Cron("* * * * * 0,1,2,3,4,5,6,7").nextRun()],
+]);
 
-test("Array passed as next date should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* * * * * *");
-    scheduler.nextRun([] as unknown as string);
-  });
-});
+shouldThrow([
+  [
+    "Array passed as next date should throw",
+    () => new Cron("* * * * * *").nextRun([] as unknown as string),
+  ],
+  ["Too high days should throw", () => new Cron("* * * 32 * *").nextRun()],
+  ["Too low days should throw", () => new Cron("* * * 0 * *").nextRun()],
+  [
+    "Text as second argument should throw",
+    () => new Cron("* * * * * *", "bogus" as unknown as Function, { maxRuns: 1 }).nextRun(),
+  ],
+  [
+    "Text as third argument should throw",
+    () => new Cron("* * * * * *", { maxRuns: 1 }, "bogus" as unknown as Function).nextRun(),
+  ],
+  ["Too high months should throw", () => new Cron("* * * * 7-13 *").nextRun()],
+  ["Too low months should throw", () => new Cron("* * * * 0-3 *").nextRun()],
+  ["Too high weekday should throw", () => new Cron("* * * * * 8").nextRun()],
+  ["Too low weekday should throw", () => new Cron("* * * * * -1").nextRun()],
+  ["Too high hours minute should throw", () => new Cron("* * 0,23,24 * * *").nextRun()],
+  [
+    "Invalid date should throw",
+    () => new Cron("15 9 * * mon", { domAndDow: false }).nextRun(new Date("pizza")),
+  ],
+]);
 
 // Impossible date tests (Feb 31, etc.) are now in impossible-patterns.test.ts
-
-test("Too high days should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* * * 32 * *");
-    scheduler.nextRun();
-  });
-});
-
-test("Too low days should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* * * 0 * *");
-    scheduler.nextRun();
-  });
-});
-
-test("Valid months should not throw", function () {
-  let scheduler = new Cron("* * * * 1,2,3,4,5,6,7,8,9,10,11,12 *");
-  scheduler.nextRun();
-});
-
-test("Options as second argument should not throw", function () {
-  let scheduler = new Cron("* * * * * *", { maxRuns: 1 });
-  scheduler.nextRun();
-});
 
 test("Options as third argument should not throw", function () {
   let scheduler = new Cron("* * * * * *", () => {}, { maxRuns: 1 });
   scheduler.nextRun();
   scheduler.stop();
-});
-
-test("Text as second argument should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* * * * * *", "bogus" as unknown as Function, { maxRuns: 1 });
-    scheduler.nextRun();
-  });
-});
-
-test("Text as third argument should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* * * * * *", { maxRuns: 1 }, "bogus" as unknown as Function);
-    scheduler.nextRun();
-  });
-});
-
-test("Too high months should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* * * * 7-13 *");
-    scheduler.nextRun();
-  });
-});
-
-test("Too low months should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* * * * 0-3 *");
-    scheduler.nextRun();
-  });
-});
-
-test("Valid weekdays should not throw", function () {
-  let scheduler = new Cron("* * * * * 0,1,2,3,4,5,6,7");
-  scheduler.nextRun();
-});
-
-test("Too high weekday should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* * * * * 8");
-    scheduler.nextRun();
-  });
-});
-
-test("Too low weekday should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* * * * * -1");
-    scheduler.nextRun();
-  });
-});
-
-test("Too high hours minute should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* * 0,23,24 * * *");
-    scheduler.nextRun();
-  });
 });
 
 test(
@@ -160,60 +109,24 @@ test("@wekly should throw", function () {
   });
 });
 
-test("Croner should increment seconds", function () {
-  let runs = new Cron("* * * * * *").nextRuns(4);
-  assertEquals(runs[0] < runs[1], true);
-  assertEquals(runs[1] < runs[2], true);
-  assertEquals(runs[2] < runs[3], true);
+testEach<[string]>([
+  ["Croner should increment seconds", "* * * * * *"],
+  ["Croner should increment minutes", "0 * * * * *"],
+  ["Croner should increment hours", "0 0 * * * *"],
+], (pattern) => {
+  let runs = new Cron(pattern).nextRuns(4);
+  assertEquals([runs[0] < runs[1], runs[1] < runs[2], runs[2] < runs[3]], [true, true, true]);
 });
 
-test("Croner should increment minutes", function () {
-  let runs = new Cron("0 * * * * *").nextRuns(4);
-  assertEquals(runs[0] < runs[1], true);
-  assertEquals(runs[1] < runs[2], true);
-  assertEquals(runs[2] < runs[3], true);
-});
-
-test("Croner should increment hours", function () {
-  let runs = new Cron("0 0 * * * *").nextRuns(4);
-  assertEquals(runs[0] < runs[1], true);
-  assertEquals(runs[1] < runs[2], true);
-  assertEquals(runs[2] < runs[3], true);
-});
-
-test("Croner should increment days", function () {
-  let runs = new Cron("0 0 0 * * *").nextRuns(4);
-  assertEquals(true, runs[0] < runs[1]);
-  assertEquals(true, runs[1] < runs[2]);
-  assertEquals(true, runs[2] < runs[3]);
-});
-
-test("Croner should increment months", function () {
-  let runs = new Cron("0 0 0 1 * *").nextRuns(4);
-  assertEquals(true, runs[0] < runs[1]);
-  assertEquals(true, runs[1] < runs[2]);
-  assertEquals(true, runs[2] < runs[3]);
-});
-
-test("Croner should increment years", function () {
-  let runs = new Cron("0 0 0 1 12 *").nextRuns(4);
-  assertEquals(true, runs[0] < runs[1]);
-  assertEquals(true, runs[1] < runs[2]);
-  assertEquals(true, runs[2] < runs[3]);
-});
-
-test("Croner should increment weeks", function () {
-  let runs = new Cron("0 0 0 * * 1").nextRuns(4);
-  assertEquals(true, runs[0] < runs[1]);
-  assertEquals(true, runs[1] < runs[2]);
-  assertEquals(true, runs[2] < runs[3]);
-});
-
-test("Croner should increment last day of month", function () {
-  let runs = new Cron("0 0 0 L * *").nextRuns(4);
-  assertEquals(true, runs[0] < runs[1]);
-  assertEquals(true, runs[1] < runs[2]);
-  assertEquals(true, runs[2] < runs[3]);
+testEach<[string]>([
+  ["Croner should increment days", "0 0 0 * * *"],
+  ["Croner should increment months", "0 0 0 1 * *"],
+  ["Croner should increment years", "0 0 0 1 12 *"],
+  ["Croner should increment weeks", "0 0 0 * * 1"],
+  ["Croner should increment last day of month", "0 0 0 L * *"],
+], (pattern) => {
+  let runs = new Cron(pattern).nextRuns(4);
+  assertEquals([runs[0] < runs[1], runs[1] < runs[2], runs[2] < runs[3]], [true, true, true]);
 });
 
 test("Croner should give correct last day of months", function () {
@@ -404,17 +317,13 @@ test(
 
 test("sanity check start stop resume", function () {
   let job = new Cron("* * * 1 11 4", () => {});
-  assertEquals(job.isRunning(), true);
-  assertEquals(job.isStopped(), false);
+  assertEquals([job.isRunning(), job.isStopped()], [true, false]);
   job.pause();
-  assertEquals(job.isRunning(), false);
-  assertEquals(job.isStopped(), false);
+  assertEquals([job.isRunning(), job.isStopped()], [false, false]);
   job.resume();
-  assertEquals(job.isRunning(), true);
-  assertEquals(job.isStopped(), false);
+  assertEquals([job.isRunning(), job.isStopped()], [true, false]);
   job.stop();
-  assertEquals(job.isRunning(), false);
-  assertEquals(job.isStopped(), true);
+  assertEquals([job.isRunning(), job.isStopped()], [false, true]);
 });
 
 test(
@@ -500,8 +409,7 @@ test("Test milliseconds to 01:01:01 XXXX-01-01 (most often next year), 1000s ste
     while (prevRun < target) {
       left = scheduler.msToNext(prevRun)!;
       diff = Math.abs((target.getTime() - prevRun.getTime()) - left);
-      assertEquals(true, diff <= 1000);
-      assertEquals(true, diff >= 0);
+      assertEquals([diff <= 1000, diff >= 0], [true, true]);
 
       // Advance 1000s
       prevRun.setMilliseconds(1000000);
@@ -522,8 +430,7 @@ test("Test milliseconds to 23:59:59 XXXX-01-01 (most often next year), 1000s ste
     while (prevRun < target) {
       left = scheduler.msToNext(prevRun);
       diff = Math.abs((target.getTime() - prevRun.getTime()) - left!);
-      assertEquals(true, diff <= 1000);
-      assertEquals(true, diff >= 0);
+      assertEquals([diff <= 1000, diff >= 0], [true, true]);
 
       // Advance 1000s
       prevRun.setMilliseconds(1000000);
@@ -732,12 +639,6 @@ test("Weekday pattern should return correct alone (legacy mode)", function () {
   assertEquals(nextRuns[2].getDate(), 21);
   assertEquals(nextRuns[2].getHours(), 9);
   assertEquals(nextRuns[2].getMinutes(), 15);
-});
-
-test("Invalid date should throw", function () {
-  assertThrows(() => {
-    new Cron("15 9 * * mon", { domAndDow: false }).nextRun(new Date("pizza"));
-  });
 });
 
 test("Specific date should not create infinite loop (legacy mode)", function () {
@@ -1059,8 +960,7 @@ test("Fire-once job scheduled significantly in past (> 1s) should not fire", fun
   const pastTime = new Date(Date.now() - 2000);
   const job = new Cron(pastTime);
   // Should return null for nextRun
-  assertEquals(job.nextRun(), null);
-  assertEquals(job.isRunning(), false);
+  assertEquals([job.nextRun(), job.isRunning()], [null, false]);
   job.stop();
 });
 
@@ -1153,8 +1053,7 @@ test(
 
     setTimeout(() => {
       // After firing, previousRun should be set and nextRun should be null
-      assertEquals(job.previousRun() !== null, true);
-      assertEquals(job.nextRun(), null);
+      assertEquals([job.previousRun() !== null, job.nextRun()], [true, null]);
       job.stop();
       resolve();
     }, 200);
@@ -1197,16 +1096,6 @@ test(
     }, 100);
   }),
 );
-
-test("Fire-once job with no allowPast and date > 1s in past should have null nextRun and not be running", function () {
-  // A once-job 3 seconds in the past without allowPast should silently not schedule
-  const pastTime = new Date(Date.now() - 3000);
-  const job = new Cron(pastTime);
-
-  assertEquals(job.nextRun(), null);
-  assertEquals(job.isRunning(), false);
-  job.stop();
-});
 
 test("one-off allowPast catches up within the current second in a named timezone", () => {
   const RealDate = Date;
@@ -1289,8 +1178,7 @@ test("isBusy() stays true until all overlapping runs have finished", async funct
   release();
   await first;
   job.stop();
-  assertEquals(busyWhileFirstRuns, true);
-  assertEquals(job.isBusy(), false);
+  assertEquals([busyWhileFirstRuns, job.isBusy()], [true, false]);
 });
 
 test(

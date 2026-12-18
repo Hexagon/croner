@@ -1,21 +1,44 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
 import { Cron } from "../src/croner.ts";
+import { shouldNotThrow, shouldThrow, testEach } from "./utils.ts";
 
-test("Stepping without asterisk should not throw with sloppyRanges option", function () {
-  let scheduler = new Cron("/3 * * * * *", { sloppyRanges: true });
-  scheduler.nextRun();
-});
+shouldNotThrow([
+  [
+    "Stepping without asterisk should not throw with sloppyRanges option",
+    () => new Cron("/3 * * * * *", { sloppyRanges: true }).nextRun(),
+  ],
+  ["Clean 6 part pattern should not throw", () => new Cron("* * * * * *").nextRun()],
+  ["Clean 5 part pattern should not throw", () => new Cron("* * * * *").nextRun()],
+  //@ts-ignore
+  ["String object pattern should not throw", () => new Cron(new String("* * * * * *")).nextRun()],
+]);
 
-test("Clean 6 part pattern should not throw", function () {
-  let scheduler = new Cron("* * * * * *");
-  scheduler.nextRun();
-});
+shouldThrow([
+  ["Short pattern should throw", () => new Cron("* * * *").nextRun()],
+  ["Letter in pattern should throw", () => new Cron("* a * * * *").nextRun()],
+  ["Letter combined with star in pattern should throw", () => new Cron("* *a * * * *").nextRun()],
+  ["Number combined with star in pattern should throw", () => new Cron("* *1 * * * *").nextRun()],
+  //@ts-ignore
+  ["Invalid data type of pattern should throw", () => new Cron(new Object()).nextRun()],
+]);
 
-test("Clean 5 part pattern should not throw", function () {
-  let scheduler = new Cron("* * * * *");
-  scheduler.nextRun();
-});
+shouldThrow(
+  [
+    ["W Modifier: Should throw when used in the minute field", () => new Cron("0 15W * * * *")],
+    ["W Modifier: Should throw when used in the day-of-week field", () => new Cron("0 0 * * * 2W")],
+  ],
+  TypeError,
+  "contains illegal characters",
+);
+
+shouldThrow(
+  [
+    ["W Modifier: Should throw when used with a range", () => new Cron("0 0 0 15W-20 * *")],
+  ],
+  TypeError,
+  "W is not allowed in a range",
+);
 
 test("Pattern should be returned by .getPattern() (0 0 0 * * *)", function () {
   let job = new Cron("0 0 0 * * *");
@@ -37,49 +60,7 @@ test("getPattern() should return pattern for regular cron pattern", function () 
   assertEquals(job.getPattern(), "*/5 * * * *");
 });
 
-test("String object pattern should not throw", function () {
-  //@ts-ignore
-  let scheduler = new Cron(new String("* * * * * *"));
-  scheduler.nextRun();
-});
-
-test("Short pattern should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* * * *");
-    scheduler.nextRun();
-  });
-});
-
 // 7-field pattern tests are now covered by OCPS 1.2 tests
-
-test("Letter in pattern should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* a * * * *");
-    scheduler.nextRun();
-  });
-});
-
-test("Letter combined with star in pattern should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* *a * * * *");
-    scheduler.nextRun();
-  });
-});
-
-test("Number combined with star in pattern should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* *1 * * * *");
-    scheduler.nextRun();
-  });
-});
-
-test("Invalid data type of pattern should throw", function () {
-  assertThrows(() => {
-    //@ts-ignore
-    let scheduler = new Cron(new Object());
-    scheduler.nextRun();
-  });
-});
 
 // Sunday as 0 or 7 tests are now covered by OCPS 1.0 tests
 
@@ -149,7 +130,15 @@ test("0 0 12 * * * with startdate tomorrow should return day after tomorrow, at 
   assertEquals(nextRun?.getTime(), dayAfterNext.getTime());
 });
 
-test("* 17 * * * should return today, at 17:00:00 (if time is before 17:00:00)", function () {
+testEach<[string, number]>([
+  ["* 17 * * * should return today, at 17:00:00 (if time is before 17:00:00)", "* * 17 * * *", 17],
+  [
+    "*/5 * 15 * * should return today, at 15:00:00 (if time is before 17:00:00)",
+    "*/5 * 15 * * *",
+    15,
+  ],
+  ["* * 15 * * should return today, at 15:00:00 (if time is before 17:00:00)", "* * 15 * * *", 15],
+], (pattern, expected) => {
   let todayAt12 = new Date(), // Subtract one day
     scheduler,
     nextRun;
@@ -158,50 +147,15 @@ test("* 17 * * * should return today, at 17:00:00 (if time is before 17:00:00)",
   todayAt12.setMinutes(34);
   todayAt12.setMinutes(54);
 
-  scheduler = new Cron("* * 17 * * *");
+  scheduler = new Cron(pattern);
   nextRun = scheduler.nextRun(todayAt12);
 
   // Do comparison
-  assertEquals(nextRun?.getHours(), 17);
+  assertEquals(nextRun?.getHours(), expected);
   assertEquals(nextRun?.getMinutes(), 0);
   assertEquals(nextRun?.getMinutes(), 0);
 });
 
-test("*/5 * 15 * * should return today, at 15:00:00 (if time is before 17:00:00)", function () {
-  let todayAt12 = new Date(), // Subtract one day
-    scheduler,
-    nextRun;
-
-  todayAt12.setHours(12);
-  todayAt12.setMinutes(34);
-  todayAt12.setMinutes(54);
-
-  scheduler = new Cron("*/5 * 15 * * *");
-  nextRun = scheduler.nextRun(todayAt12);
-
-  // Do comparison
-  assertEquals(nextRun?.getHours(), 15);
-  assertEquals(nextRun?.getMinutes(), 0);
-  assertEquals(nextRun?.getMinutes(), 0);
-});
-
-test("* * 15 * * should return today, at 15:00:00 (if time is before 17:00:00)", function () {
-  let todayAt12 = new Date(), // Subtract one day
-    scheduler,
-    nextRun;
-
-  todayAt12.setHours(12);
-  todayAt12.setMinutes(34);
-  todayAt12.setMinutes(54);
-
-  scheduler = new Cron("* * 15 * * *");
-  nextRun = scheduler.nextRun(todayAt12);
-
-  // Do comparison
-  assertEquals(nextRun?.getHours(), 15);
-  assertEquals(nextRun?.getMinutes(), 0);
-  assertEquals(nextRun?.getMinutes(), 0);
-});
 test("59 * ? ? ? ? should (almost always) run within a minute", function () {
   let now = new Date(),
     scheduler,
@@ -424,8 +378,8 @@ test("W Modifier: '1W' on a Saturday should run on Monday the 3rd", function () 
   // June 1, 2025 is a Sunday. The nearest weekday is Monday, June 2nd.
   const scheduler = new Cron("0 0 0 1W 6 *", { timezone: "Etc/UTC" });
   const nextRun = scheduler.nextRun("2025-05-01T00:00:00Z");
-  assertEquals(nextRun?.getUTCDate(), 2);
-  assertEquals(nextRun?.getUTCMonth(), 5); // June
+  // June
+  assertEquals([nextRun?.getUTCDate(), nextRun?.getUTCMonth()], [2, 5]);
 });
 
 test("W Modifier: '31W' on a Sunday should run on Friday the 29th", function () {
@@ -435,61 +389,37 @@ test("W Modifier: '31W' on a Sunday should run on Friday the 29th", function () 
   assertEquals(nextRun?.getUTCDate(), 29);
 });
 
-test("W Modifier: Should throw when used in the minute field", function () {
-  assertThrows(
-    () => {
-      new Cron("0 15W * * * *");
-    },
-    TypeError,
-    "contains illegal characters",
-  );
-});
-
-test("W Modifier: Should throw when used in the day-of-week field", function () {
-  assertThrows(
-    () => {
-      new Cron("0 0 * * * 2W");
-    },
-    TypeError,
-    "contains illegal characters",
-  );
-});
-
-test("W Modifier: Should throw when used with a range", function () {
-  assertThrows(
-    () => {
-      new Cron("0 0 0 15W-20 * *");
-    },
-    TypeError,
-    "W is not allowed in a range",
-  );
-});
-
-// Case-insensitivity tests for modifiers and aliases
-test("L modifier in day-of-week field should be case-insensitive (fril)", function () {
-  const scheduler = new Cron("0 0 * * fril", { utcOffset: 0 });
+testEach<[string]>([
+  // Case-insensitivity tests for modifiers and aliases
+  ["L modifier in day-of-week field should be case-insensitive (fril)", "0 0 * * fril"],
+  ["L modifier in day-of-week field should be case-insensitive (fri#l)", "0 0 * * fri#l"],
+  ["L modifier in day-of-week field should be case-insensitive (5l)", "0 0 * * 5l"],
+], (pattern) => {
+  const scheduler = new Cron(pattern, { utcOffset: 0 });
   const nextRun = scheduler.nextRun(new Date("2024-01-01T00:00:00Z"));
   assert(nextRun !== null);
   assertEquals(nextRun.getUTCDay(), 5); // Friday
 });
 
-test("L modifier in day-of-week field should be case-insensitive (fri#l)", function () {
-  const scheduler = new Cron("0 0 * * fri#l", { utcOffset: 0 });
-  const nextRun = scheduler.nextRun(new Date("2024-01-01T00:00:00Z"));
-  assert(nextRun !== null);
-  assertEquals(nextRun.getUTCDay(), 5); // Friday
-});
-
-test("L modifier in day-of-week field should be case-insensitive (5l)", function () {
-  const scheduler = new Cron("0 0 * * 5l", { utcOffset: 0 });
-  const nextRun = scheduler.nextRun(new Date("2024-01-01T00:00:00Z"));
-  assert(nextRun !== null);
-  assertEquals(nextRun.getUTCDay(), 5); // Friday
-});
-
-test("L modifier in day-of-week should produce same results for upper and lower case", function () {
-  const upperScheduler = new Cron("0 0 * * FRI#L");
-  const lowerScheduler = new Cron("0 0 * * fri#l");
+testEach<[string, string]>([
+  [
+    "L modifier in day-of-week should produce same results for upper and lower case",
+    "0 0 * * FRI#L",
+    "0 0 * * fri#l",
+  ],
+  [
+    "L modifier in day-of-month should produce same results for upper and lower case",
+    "0 0 L * *",
+    "0 0 l * *",
+  ],
+  [
+    "LW modifier in day-of-month should produce same results for upper and lower case",
+    "0 0 LW * *",
+    "0 0 lw * *",
+  ],
+], (pattern, pattern2) => {
+  const upperScheduler = new Cron(pattern);
+  const lowerScheduler = new Cron(pattern2);
   const startDate = new Date("2024-01-01T00:00:00Z");
 
   const upperRuns = upperScheduler.nextRuns(5, startDate);
@@ -506,20 +436,6 @@ test("L modifier in day-of-month field should be case-insensitive (l)", function
   const nextRun = scheduler.nextRun(new Date("2024-01-01T00:00:00Z"));
   assert(nextRun !== null);
   assertEquals(nextRun.getUTCDate(), 31); // Last day of January
-});
-
-test("L modifier in day-of-month should produce same results for upper and lower case", function () {
-  const upperScheduler = new Cron("0 0 L * *");
-  const lowerScheduler = new Cron("0 0 l * *");
-  const startDate = new Date("2024-01-01T00:00:00Z");
-
-  const upperRuns = upperScheduler.nextRuns(5, startDate);
-  const lowerRuns = lowerScheduler.nextRuns(5, startDate);
-
-  assertEquals(upperRuns.length, lowerRuns.length);
-  for (let i = 0; i < upperRuns.length; i++) {
-    assertEquals(upperRuns[i].getTime(), lowerRuns[i].getTime());
-  }
 });
 
 test("W modifier in day-of-month field should be case-insensitive (15w)", function () {
@@ -549,20 +465,6 @@ test("LW modifier in day-of-month field should be case-insensitive (lw)", functi
   assert(nextRun !== null);
   // January 31, 2024 is a Wednesday, so last weekday is the 31st
   assertEquals(nextRun.getUTCDate(), 31);
-});
-
-test("LW modifier in day-of-month should produce same results for upper and lower case", function () {
-  const upperScheduler = new Cron("0 0 LW * *");
-  const lowerScheduler = new Cron("0 0 lw * *");
-  const startDate = new Date("2024-01-01T00:00:00Z");
-
-  const upperRuns = upperScheduler.nextRuns(5, startDate);
-  const lowerRuns = lowerScheduler.nextRuns(5, startDate);
-
-  assertEquals(upperRuns.length, lowerRuns.length);
-  for (let i = 0; i < upperRuns.length; i++) {
-    assertEquals(upperRuns[i].getTime(), lowerRuns[i].getTime());
-  }
 });
 
 test("Mixed case modifiers should work (Lw, lW)", function () {

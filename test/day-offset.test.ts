@@ -44,8 +44,8 @@ test("dayOffset with first Saturday of month (issue #276 example)", function () 
 
   // First Saturday of January 2025 is the 4th
   // Pattern matches at 2025-01-04T08:00:00.000Z, offset by -1 day = 2025-01-03T08:00:00.000Z (Friday)
-  assertEquals(next?.toISOString(), "2025-01-03T08:00:00.000Z");
-  assertEquals(next?.getUTCDay(), 5); // Friday is day 5
+  // Friday is day 5
+  assertEquals([next?.toISOString(), next?.getUTCDay()], ["2025-01-03T08:00:00.000Z", 5]);
 });
 
 test("dayOffset should work across month boundaries (backward)", function () {
@@ -98,8 +98,8 @@ test("dayOffset should work with weekly patterns", function () {
   const next = scheduler.nextRun(now);
 
   // Next Monday is 2025-01-06, offset by -1 day = 2025-01-05 (Sunday)
-  assertEquals(next?.toISOString(), "2025-01-05T12:00:00.000Z");
-  assertEquals(next?.getUTCDay(), 0); // Sunday is day 0
+  // Sunday is day 0
+  assertEquals([next?.toISOString(), next?.getUTCDay()], ["2025-01-05T12:00:00.000Z", 0]);
 });
 
 test("dayOffset should work with last day of month", function () {

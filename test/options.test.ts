@@ -1,7 +1,7 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
 import { Cron } from "../src/croner.ts";
-import { timeout } from "./utils.ts";
+import { shouldNotThrow, shouldThrow, timeout } from "./utils.ts";
 
 test("name should be undefined if it's not specified", function () {
   const scheduler = new Cron("* * * * * *");
@@ -14,29 +14,57 @@ test("name should be defined if it's specified", function () {
   assertEquals(scheduler.name, uniqueName);
 });
 
-test("Valid startAt with DateTime string should not throw", function () {
-  let scheduler = new Cron("0 0 12 * * *", { startAt: "2016-12-01 00:00:00" });
-  scheduler.nextRun();
-});
+shouldNotThrow([
+  [
+    "Valid startAt with DateTime string should not throw",
+    () => new Cron("0 0 12 * * *", { startAt: "2016-12-01 00:00:00" }).nextRun(),
+  ],
+  [
+    "startAt with Date string should not throw (treated like local 00:00:00)",
+    () => new Cron("0 0 12 * * *", { startAt: "2016-12-01" }).nextRun(),
+  ],
+  [
+    "Valid stopAt with DateTime string should not throw",
+    () => new Cron("0 0 12 * * *", { stopAt: "2016-12-01 00:00:00" }).nextRun(),
+  ],
+  [
+    "Valid stopAt with Date string should not throw",
+    () => new Cron("0 0 12 * * *", { stopAt: "2016-12-01" }).nextRun(),
+  ],
+  ["Valid unref should not throw", () => new Cron("0 0 12 * * *", { unref: true }).nextRun()],
+  ["Valid utc offset should not throw", () => new Cron("0 0 12 * * *", { utcOffset: -120 })],
+]);
 
-test("startAt with Date string should not throw (treated like local 00:00:00)", function () {
-  let scheduler = new Cron("0 0 12 * * *", { startAt: "2016-12-01" });
-  scheduler.nextRun();
-});
-
-test("Invalid startat should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("0 0 12 * * *", { startAt: "hellu throw" });
-    scheduler.nextRun();
-  });
-});
-
-test("startAt with time only should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("0 0 12 * * *", { startAt: "00:35:00" });
-    scheduler.nextRun();
-  });
-});
+shouldThrow([
+  [
+    "Invalid startat should throw",
+    () => new Cron("0 0 12 * * *", { startAt: "hellu throw" }).nextRun(),
+  ],
+  [
+    "startAt with time only should throw",
+    () => new Cron("0 0 12 * * *", { startAt: "00:35:00" }).nextRun(),
+  ],
+  [
+    "Invalid stopAt should throw",
+    () => new Cron("0 0 12 * * *", { stopAt: "hellu throw" }).nextRun(),
+  ],
+  [
+    "Invalid unref should throw",
+    //@ts-ignore Invalid option
+    () => new Cron("0 0 12 * * *", { unref: "hellu throw" }).nextRun(),
+  ],
+  //@ts-ignore Invalid option is expected
+  ["Invalid utc offset should throw", () => new Cron("0 0 12 * * *", { utcOffset: "hello" })],
+  ["Out of bounds utc offset should throw", () => new Cron("0 0 12 * * *", { utcOffset: 3000 })],
+  [
+    "Combining utcOffset with timezone should throw",
+    () => new Cron("0 0 12 * * *", { utcOffset: 60, timezone: "Europe/Stockholm" }),
+  ],
+  [
+    "stopAt with time only should throw",
+    () => new Cron("0 0 12 * * *", { stopAt: "00:35:00" }).nextRun(),
+  ],
+]);
 
 test("Valid stopAt with Date should not throw", function () {
   let dayBefore = new Date(new Date().getTime() - 24 * 60 * 60 * 1000), // Subtract one day
@@ -44,34 +72,6 @@ test("Valid stopAt with Date should not throw", function () {
   scheduler.nextRun();
 });
 
-test("Valid stopAt with DateTime string should not throw", function () {
-  let scheduler = new Cron("0 0 12 * * *", { stopAt: "2016-12-01 00:00:00" });
-  scheduler.nextRun();
-});
-
-test("Valid stopAt with Date string should not throw", function () {
-  let scheduler = new Cron("0 0 12 * * *", { stopAt: "2016-12-01" });
-  scheduler.nextRun();
-});
-
-test("Invalid stopAt should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("0 0 12 * * *", { stopAt: "hellu throw" });
-    scheduler.nextRun();
-  });
-});
-
-test("Invalid unref should throw", function () {
-  assertThrows(() => {
-    //@ts-ignore Invalid option
-    let scheduler = new Cron("0 0 12 * * *", { unref: "hellu throw" });
-    scheduler.nextRun();
-  });
-});
-test("Valid unref should not throw", function () {
-  let scheduler = new Cron("0 0 12 * * *", { unref: true });
-  scheduler.nextRun();
-});
 test("Setting unref to true should work", function () {
   let scheduler = new Cron("0 0 12 * * *", { unref: true }, () => {});
   scheduler.nextRun();
@@ -82,25 +82,6 @@ test("Undefined unref should set unref to false", function () {
   let scheduler = new Cron("0 0 12 * * *");
   scheduler.nextRun();
   assertEquals(scheduler.options.unref, false);
-});
-test("Valid utc offset should not throw", function () {
-  new Cron("0 0 12 * * *", { utcOffset: -120 });
-});
-test("Invalid utc offset should throw", function () {
-  assertThrows(() => {
-    //@ts-ignore Invalid option is expected
-    new Cron("0 0 12 * * *", { utcOffset: "hello" });
-  });
-});
-test("Out of bounds utc offset should throw", function () {
-  assertThrows(() => {
-    new Cron("0 0 12 * * *", { utcOffset: 3000 });
-  });
-});
-test("Combining utcOffset with timezone should throw", function () {
-  assertThrows(() => {
-    new Cron("0 0 12 * * *", { utcOffset: 60, timezone: "Europe/Stockholm" });
-  });
 });
 test("startAt and stopAt with a day past the end of its month should throw", function () {
   assertThrows(() => new Cron("0 9 * * *", { startAt: "2026-04-31T00:00:00", paused: true }));
@@ -123,12 +104,6 @@ test("startAt and stopAt with a day past the end of its month should throw", fun
   );
 });
 
-test("stopAt with time only should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("0 0 12 * * *", { stopAt: "00:35:00" });
-    scheduler.nextRun();
-  });
-});
 test("0 0 0 * * * with startdate yesterday should return tomorrow, at 12:00:00", function () {
   let dayBefore = new Date(new Date().getTime() - 24 * 60 * 60 * 1000), // Subtract one day
     nextDay = new Date(new Date().getTime() + 24 * 60 * 60 * 1000), // Add two days
@@ -474,8 +449,7 @@ for (const pattern of ["0 0 0 1 1 * 2020", "0 0 0 29 2 * 2021"]) {
     });
 
     try {
-      assertEquals(scheduler.isRunning(), false);
-      assertEquals(scheduler.currentRun(), null);
+      assertEquals([scheduler.isRunning(), scheduler.currentRun()], [false, null]);
     } finally {
       scheduler.stop();
     }

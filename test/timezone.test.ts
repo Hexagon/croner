@@ -1,6 +1,7 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
 import { Cron } from "../src/croner.ts";
+import { testEach } from "./utils.ts";
 
 test("DST/Timezone", function () {
   let dayOne = new Date("2021-10-31T20:00:00"), // Last day of DST
@@ -11,31 +12,17 @@ test("DST/Timezone", function () {
   assertEquals(nextRun?.getUTCHours(), 12);
 });
 
-test("Zero UTC offset", function () {
+testEach<[string, number, number]>([
+  ["Zero UTC offset", "0 0 12 * * *", 0, 12],
+  ["Neagtive UTC offset", "0 0 13 * * *", -120, 15],
+  ["Positive UTC offset", "0 0 13 * * *", 480, 5],
+], (pattern, utcOffset, expected) => {
   let dayOne = new Date("2021-10-31T20:00:00"),
-    scheduler = new Cron("0 0 12 * * *", { utcOffset: 0, startAt: dayOne }),
+    scheduler = new Cron(pattern, { utcOffset: utcOffset, startAt: dayOne }),
     nextRun = scheduler.nextRun(); // Next run in local time
 
   // Do comparison
-  assertEquals(nextRun?.getUTCHours(), 12);
-});
-
-test("Neagtive UTC offset", function () {
-  let dayOne = new Date("2021-10-31T20:00:00"),
-    scheduler = new Cron("0 0 13 * * *", { utcOffset: -120, startAt: dayOne }),
-    nextRun = scheduler.nextRun(); // Next run in local time
-
-  // Do comparison
-  assertEquals(nextRun?.getUTCHours(), 15);
-});
-
-test("Positive UTC offset", function () {
-  let dayOne = new Date("2021-10-31T20:00:00"),
-    scheduler = new Cron("0 0 13 * * *", { utcOffset: 480, startAt: dayOne }),
-    nextRun = scheduler.nextRun(); // Next run in local time
-
-  // Do comparison
-  assertEquals(nextRun?.getUTCHours(), 5);
+  assertEquals(nextRun?.getUTCHours(), expected);
 });
 
 test("getTime should return expected difference with different timezones (now)", function () {
@@ -97,61 +84,22 @@ test("getTime should return expected difference with different timezones (next 1
   assertEquals(diff, 6);
 });
 
-test("0 0 0 * * * with 365 iterations should return 365 days from now in America/New_York", function () {
+testEach<[string]>([
+  [
+    "0 0 0 * * * with 365 iterations should return 365 days from now in America/New_York",
+    "0 0 0 * * *",
+  ],
+  [
+    "0 30 2 * * * with 365 iterations should return 365 days from now in America/New_York",
+    "0 30 2 * * *",
+  ],
+  [
+    "0 30 1 * * * with 365 iterations should return 365 days from now in America/New_York",
+    "0 30 1 * * *",
+  ],
+], (pattern) => {
   let startAt = new Date(Date.parse("2023-01-01T12:00:00.000Z")),
-    scheduler = new Cron("0 0 0 * * *", { timezone: "America/New_York", startAt }),
-    nextRun,
-    prevRun = new Date(startAt.getTime()),
-    iterations = 365,
-    compareDay = new Date(startAt.getTime());
-
-  compareDay.setUTCDate(compareDay.getUTCDate() + iterations);
-
-  while (iterations-- > 0) {
-    //@ts-ignore
-    nextRun = scheduler.nextRun(prevRun), prevRun = nextRun;
-  }
-
-  // Set seconds, minutes and hours to 00:00:00 UTC, independent of the local timezone
-  compareDay.setUTCMilliseconds(0);
-  compareDay.setUTCSeconds(0);
-  compareDay.setUTCMinutes(0);
-  compareDay.setUTCHours(0);
-
-  // Do comparison
-  //@ts-ignore
-  assertEquals(Math.abs(nextRun?.getTime() - compareDay.getTime()) < 13 * 60 * 60 * 1000, true);
-});
-
-test("0 30 2 * * * with 365 iterations should return 365 days from now in America/New_York", function () {
-  let startAt = new Date(Date.parse("2023-01-01T12:00:00.000Z")),
-    scheduler = new Cron("0 30 2 * * *", { timezone: "America/New_York", startAt }),
-    nextRun,
-    prevRun = new Date(startAt.getTime()),
-    iterations = 365,
-    compareDay = new Date(startAt.getTime());
-
-  compareDay.setUTCDate(compareDay.getUTCDate() + iterations);
-
-  while (iterations-- > 0) {
-    //@ts-ignore
-    nextRun = scheduler.nextRun(prevRun), prevRun = nextRun;
-  }
-
-  // Set seconds, minutes and hours to 00:00:00 UTC, independent of the local timezone
-  compareDay.setUTCMilliseconds(0);
-  compareDay.setUTCSeconds(0);
-  compareDay.setUTCMinutes(0);
-  compareDay.setUTCHours(0);
-
-  // Do comparison
-  //@ts-ignore
-  assertEquals(Math.abs(nextRun?.getTime() - compareDay.getTime()) < 13 * 60 * 60 * 1000, true);
-});
-
-test("0 30 1 * * * with 365 iterations should return 365 days from now in America/New_York", function () {
-  let startAt = new Date(Date.parse("2023-01-01T12:00:00.000Z")),
-    scheduler = new Cron("0 30 1 * * *", { timezone: "America/New_York", startAt }),
+    scheduler = new Cron(pattern, { timezone: "America/New_York", startAt }),
     nextRun,
     prevRun = new Date(startAt.getTime()),
     iterations = 365,

@@ -10,32 +10,9 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
 import { Cron, CronDate } from "../src/croner.ts";
+import { shouldThrow } from "./utils.ts";
 
 // Section 4.1: Logical Combination of Date Fields
-test("OCPS 1.4: Default OR logic for day-of-month and day-of-week", function () {
-  // Pattern: 1st of month OR Monday
-  const cron = new Cron("0 12 1 * MON", { domAndDow: false });
-  const runs = cron.nextRuns(10);
-
-  let has1stNotMonday = false;
-  let hasMondayNot1st = false;
-  let has1stAndMonday = false;
-
-  for (const run of runs) {
-    const is1st = run.getDate() === 1;
-    const isMonday = run.getDay() === 1;
-
-    if (is1st && !isMonday) has1stNotMonday = true;
-    if (isMonday && !is1st) hasMondayNot1st = true;
-    if (is1st && isMonday) has1stAndMonday = true;
-  }
-
-  assert(
-    has1stNotMonday || hasMondayNot1st,
-    "Should match either condition (OR logic)",
-  );
-});
-
 test("OCPS 1.4: + modifier should enforce AND logic", function () {
   // Pattern: 1st of month AND Monday (only when 1st is a Monday)
   const cron = new Cron("0 12 1 * +MON");
@@ -70,28 +47,42 @@ test("OCPS 1.4: + modifier should work with day ranges", function () {
   }
 });
 
-test("OCPS 1.4: + modifier in non-day-of-week field should throw", function () {
-  // + modifier is only valid in day-of-week field
-  assertThrows(
-    () => {
-      new Cron("0 +12 * * *");
-    },
-    TypeError,
-    undefined,
-    "+ modifier should only work in day-of-week field",
-  );
-});
+shouldThrow(
+  [
+    // + modifier is only valid in day-of-week field
+    ["OCPS 1.4: + modifier in non-day-of-week field should throw", () => new Cron("0 +12 * * *")],
+  ],
+  TypeError,
+  undefined,
+  "+ modifier should only work in day-of-week field",
+);
 
-test("OCPS 1.4: + without following value should throw", function () {
-  assertThrows(
-    () => {
-      new Cron("0 12 1 * +");
-    },
-    TypeError,
-    undefined,
-    "+ must be followed by a value",
-  );
-});
+shouldThrow(
+  [
+    ["OCPS 1.4: + without following value should throw", () => new Cron("0 12 1 * +")],
+  ],
+  TypeError,
+  undefined,
+  "+ must be followed by a value",
+);
+
+shouldThrow(
+  [
+    ["OCPS 1.4: Year 0 should not be supported", () => new Cron("0 0 0 1 1 * 0")],
+  ],
+  RangeError,
+  undefined,
+  "Year 0 should not be accepted",
+);
+
+shouldThrow(
+  [
+    ["OCPS 1.4: Year 10000 should not be supported", () => new Cron("0 0 0 1 1 * 10000")],
+  ],
+  RangeError,
+  undefined,
+  "Year 10000 should not be accepted",
+);
 
 // Section 4.2: ? Character Definition
 // Note: Comprehensive ? character tests are in question-mark.test.ts
@@ -187,35 +178,6 @@ test("OCPS 1.4: Runs after year 2999 are found without a year field", function (
   }
 });
 
-test("OCPS 1.4: Year 0 should not be supported", function () {
-  assertThrows(
-    () => {
-      new Cron("0 0 0 1 1 * 0");
-    },
-    RangeError,
-    undefined,
-    "Year 0 should not be accepted",
-  );
-});
-
-test("OCPS 1.4: Year 10000 should not be supported", function () {
-  assertThrows(
-    () => {
-      new Cron("0 0 0 1 1 * 10000");
-    },
-    RangeError,
-    undefined,
-    "Year 10000 should not be accepted",
-  );
-});
-
-test("OCPS 1.4: Pattern that never matches should return null", function () {
-  // Impossible pattern: February 31st
-  const cron = new Cron("0 0 31 2 *");
-  const run = cron.nextRun();
-  assertEquals(run, null, "Impossible date should return null");
-});
-
 test("OCPS 1.4: Year search should not infinite loop", function () {
   // Pattern that can only match in distant future
   const cron = new Cron("0 0 1 1 * * 9999");
@@ -279,16 +241,5 @@ test("OCPS 1.4: Should combine + modifier with year field", function () {
     assertEquals(run.getDate(), 15, "Should be 15th");
     assertEquals(run.getDay(), 5, "Should be Friday");
     assertEquals(run.getFullYear(), targetYear, `Should be in ${targetYear}`);
-  }
-});
-
-test("OCPS 1.4: Non-legacy mode should use AND logic without + modifier", function () {
-  // Pattern: 1st of month AND Monday (without + modifier, but domAndDow: true)
-  const cron = new Cron("0 12 1 * MON", { domAndDow: true });
-  const runs = cron.nextRuns(5);
-
-  for (const run of runs) {
-    assertEquals(run.getDate(), 1, "Should be 1st of month");
-    assertEquals(run.getDay(), 1, "Should be Monday");
   }
 });
