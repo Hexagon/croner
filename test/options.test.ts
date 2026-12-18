@@ -223,6 +223,72 @@ test("nextRuns from a date after startAt stays on the startAt grid with interval
   ]);
 });
 
+test("nextRun, msToNext and enumerate from a start date follow the startAt grid with interval", function () {
+  // Runs at 23:00, 01:00, 03:00 and so on UTC, every two hours from startAt
+  const job = new Cron("0 * * * *", {
+    interval: 7200,
+    startAt: "2026-06-01T01:00:00",
+    timezone: "Europe/Stockholm",
+  });
+  // A reference on a run counts the interval from that run
+  assertEquals(
+    job.nextRun(new Date("2026-06-01T01:00:00Z"))?.toISOString(),
+    "2026-06-01T03:00:00.000Z",
+  );
+  // A late reference, as a run that started late, stays on the grid
+  assertEquals(
+    job.nextRun(new Date("2026-06-01T01:10:00Z"))?.toISOString(),
+    "2026-06-01T03:00:00.000Z",
+  );
+  assertEquals(job.msToNext(new Date("2026-06-01T00:00:00Z")), 3600 * 1000);
+
+  const iterator = job.enumerate(new Date("2026-06-01T00:00:00Z"));
+  assertEquals(iterator.peek()?.toISOString(), "2026-06-01T01:00:00.000Z");
+  assertEquals(iterator.next().value?.toISOString(), "2026-06-01T01:00:00.000Z");
+  assertEquals(iterator.next().value?.toISOString(), "2026-06-01T03:00:00.000Z");
+  iterator.reset(new Date("2026-06-01T02:00:00Z"));
+  assertEquals(iterator.next().value?.toISOString(), "2026-06-01T03:00:00.000Z");
+  assertEquals(iterator.next().value?.toISOString(), "2026-06-01T05:00:00.000Z");
+});
+
+test("nextRun from a start date with startAt and interval does not depend on earlier searches", function () {
+  const job = new Cron("0 * * * *", {
+    interval: 7200,
+    startAt: "2026-06-01T01:00:00",
+    timezone: "Europe/Stockholm",
+  });
+  assertEquals(
+    job.nextRun(new Date("2026-06-10T00:00:00Z"))?.toISOString(),
+    "2026-06-10T01:00:00.000Z",
+  );
+  assertEquals(
+    job.nextRun(new Date("2026-06-01T00:00:00Z"))?.toISOString(),
+    "2026-06-01T01:00:00.000Z",
+  );
+  assertEquals(
+    job.nextRun(new Date("2026-06-10T02:00:00Z"))?.toISOString(),
+    "2026-06-10T03:00:00.000Z",
+  );
+});
+
+test("nextRun from a start date stays on the startAt grid with interval across a DST change", function () {
+  // Stockholm moves from 02:00 to 03:00 on 2026-03-29 (01:00 UTC). The interval counts elapsed
+  // time, so the runs are 22:00, 00:00, 02:00 and 04:00 UTC
+  const job = new Cron("0 * * * *", {
+    interval: 7200,
+    startAt: "2026-03-28T23:00:00",
+    timezone: "Europe/Stockholm",
+  });
+  assertEquals(
+    job.nextRun(new Date("2026-03-29T01:30:00Z"))?.toISOString(),
+    "2026-03-29T02:00:00.000Z",
+  );
+  assertEquals(
+    job.nextRuns(2, new Date("2026-03-29T02:30:00Z")).map((d) => d.toISOString()),
+    ["2026-03-29T04:00:00.000Z", "2026-03-29T06:00:00.000Z"],
+  );
+});
+
 test("The number of run times returned by enumerate() should not be more than maxRuns", function () {
   let nextRuns = new Cron("* * * * * *", { maxRuns: 5 }).nextRuns(10);
 
