@@ -197,6 +197,32 @@ test("Valid interval should give correct run times", function () {
   assertEquals(nextRuns[1].getSeconds(), 0);
 });
 
+test("nextRuns from a date after startAt stays on the startAt grid with interval", function () {
+  // The job runs at 01:00, 03:00, 05:00 and so on Europe/Stockholm time, so searching from
+  // 02:00 should give 03:00, not 02:00 plus the interval
+  const job = new Cron("0 * * * *", {
+    interval: 7200,
+    startAt: "2026-06-01T01:00:00",
+    timezone: "Europe/Stockholm",
+  });
+  const iso = (dates: Date[]) => dates.map((d) => d.toISOString());
+  assertEquals(iso(job.nextRuns(3, new Date("2026-06-01T00:00:00Z"))), [
+    "2026-06-01T01:00:00.000Z",
+    "2026-06-01T03:00:00.000Z",
+    "2026-06-01T05:00:00.000Z",
+  ]);
+  assertEquals(
+    job.nextRun(new Date("2026-06-01T00:00:00Z"))?.toISOString(),
+    "2026-06-01T01:00:00.000Z",
+  );
+  // Searching from before startAt gives the same grid
+  assertEquals(iso(job.nextRuns(3, new Date("2026-05-31T20:00:00Z"))), [
+    "2026-05-31T23:00:00.000Z",
+    "2026-06-01T01:00:00.000Z",
+    "2026-06-01T03:00:00.000Z",
+  ]);
+});
+
 test("The number of run times returned by enumerate() should not be more than maxRuns", function () {
   let nextRuns = new Cron("* * * * * *", { maxRuns: 5 }).nextRuns(10);
 

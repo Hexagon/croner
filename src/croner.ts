@@ -175,8 +175,9 @@ class Cron<T = undefined> {
   private _nextTarget(
     reference: CronDate<T> | Date | string | null | undefined,
     now: Date,
+    fromStartDate = false,
   ): Date | null {
-    const next = this._next(reference, now);
+    const next = this._next(reference, now, undefined, fromStartDate);
     return next ? next.getDate(false) : null;
   }
 
@@ -360,7 +361,7 @@ class Cron<T = undefined> {
    * @returns The next run time as a Date object, or null if there is no next run.
    */
   public nextRun(prev?: CronDate<T> | Date | string | null): Date | null {
-    return this._nextTarget(prev, new Date());
+    return this._nextTarget(prev, new Date(), !!prev);
   }
 
   /**
@@ -375,7 +376,7 @@ class Cron<T = undefined> {
       n = this._states.maxRuns;
     }
     const startingDate = previous || this._states.currentRun || undefined;
-    return this._enumerateRuns(n, startingDate, "next");
+    return this._enumerateRuns(n, startingDate, "next", !!previous);
   }
 
   /**
@@ -419,17 +420,20 @@ class Cron<T = undefined> {
     n: number,
     startDate: CronDate<T> | Date | string | undefined | null,
     direction: "next" | "previous",
+    fromStartDate = false,
   ): Date[] {
     const enumeration: Date[] = [];
     const now = new Date();
     let current: CronDate<T> | Date | string | undefined | null = startDate;
     while (n-- > 0) {
       const run = direction === "next"
-        ? this._nextTarget(current, now)
+        ? this._nextTarget(current, now, fromStartDate)
         : this._previousTarget(current, now);
       if (!run) break;
       enumeration.push(run);
       current = run;
+      // Only the supplied start date is a start date, the runs after it are previous runs
+      fromStartDate = false;
     }
     return enumeration;
   }
@@ -541,7 +545,7 @@ class Cron<T = undefined> {
    */
   public msToNext(prev?: CronDate<T> | Date | string): number | null {
     const now = new Date();
-    const next = this._nextTarget(prev, now);
+    const next = this._nextTarget(prev, now, !!prev);
     return next ? next.getTime() - this._toMs(prev ?? now) : null;
   }
 
@@ -774,6 +778,7 @@ class Cron<T = undefined> {
     previousRun?: CronDate<T> | Date | string | null,
     now?: Date,
     bounds?: { startAt?: CronDate<T>; stopAt?: CronDate<T> },
+    fromStartDate = false,
   ) {
     const startAt = bounds ? bounds.startAt : this._startAt;
     const stopAt = bounds ? bounds.stopAt : this._stopAt;
@@ -786,6 +791,23 @@ class Cron<T = undefined> {
       // With startAt in the future there is none, and the first run is the first match from startAt
       // on, not delayed by the interval
       hasPreviousRun = !!previousRun;
+    } else if (
+      fromStartDate && previousRun && startAt && this.options.interval && !this._states.once
+    ) {
+      // A reference date is a start date, not a run: with startAt, the runs sit on the grid
+      // counted from startAt, so find the last of them at or before the reference and count
+      // the interval from there, as the scheduler does
+      const referenceMs = this._toMs(previousRun);
+      if (referenceMs >= startAt.getTime()) {
+        const lastRun = this._calculatePreviousRun(startAt, new Date(referenceMs));
+        if (lastRun) {
+          previousRun = lastRun;
+          hasPreviousRun = true;
+        } else {
+          // The first run is still ahead of the reference, so the interval does not delay it
+          hasPreviousRun = false;
+        }
+      }
     }
 
     // Search from the exact reference instant
@@ -1091,6 +1113,8 @@ class CronIterator<T = undefined> implements Iterator<Date, undefined>, Iterable
   private cron: Cron<T>;
   /** Last returned date, or the user supplied start date */
   private cursor!: Date | string | undefined;
+  /** Whether the cursor is still the user supplied start date, rather than a returned run */
+  private cursorIsStartDate!: boolean;
   /** Time of creation or reset, used as reference while there is no cursor */
   private now!: Date;
   private done!: boolean;
@@ -1119,12 +1143,13 @@ class CronIterator<T = undefined> implements Iterator<Date, undefined>, Iterable
       this.done = true;
       return { value: undefined, done: true };
     }
-    const nextDate = this.cron["_nextTarget"](this.cursor, this.now);
+    const nextDate = this.cron["_nextTarget"](this.cursor, this.now, this.cursorIsStartDate);
     if (nextDate === null) {
       this.done = true;
       return { value: undefined, done: true };
     }
     this.cursor = nextDate;
+    this.cursorIsStartDate = false;
     this.remainingRuns--;
     return { value: nextDate, done: false };
   }
@@ -1138,7 +1163,7 @@ class CronIterator<T = undefined> implements Iterator<Date, undefined>, Iterable
     if (this.done || this.remainingRuns <= 0) {
       return null;
     }
-    return this.cron["_nextTarget"](this.cursor, this.now);
+    return this.cron["_nextTarget"](this.cursor, this.now, this.cursorIsStartDate);
   }
 
   /**
@@ -1152,6 +1177,7 @@ class CronIterator<T = undefined> implements Iterator<Date, undefined>, Iterable
     this.cursor = newStartAt instanceof Date
       ? new Date(newStartAt.getTime())
       : newStartAt ?? undefined;
+    this.cursorIsStartDate = !!newStartAt;
     this.now = new Date();
     this.done = false;
     this.remainingRuns = this.initialMaxRuns;
