@@ -134,8 +134,7 @@ test("Multiple W modifiers in same pattern should work", function () {
 
   // January 1, 2025 is Wednesday (weekday), so 1W = Jan 1
   // January 15, 2025 is Wednesday (weekday), so 15W = Jan 15
-  assertEquals(runs[0]?.getDate(), 1);
-  assertEquals(runs[1]?.getDate(), 15);
+  assertEquals(runs.slice(0, 2).map((d) => d?.getDate()), [1, 15]);
 });
 
 /**
@@ -172,8 +171,9 @@ test("Single L modifier should work correctly", function () {
   const januaryRuns = runs.filter((r) => r.getMonth() === 0);
 
   // Should match only the last Friday
-  assertEquals(januaryRuns.length, 1); // Should match only last Friday
-  assertEquals(januaryRuns[0].getDate(), 31); // Should be the 31st
+  // Should match only last Friday
+  // Should be the 31st
+  assertEquals([januaryRuns.length, januaryRuns[0].getDate()], [1, 31]);
 });
 
 /**
@@ -240,15 +240,13 @@ test("LW modifier should work across leap years", function () {
 
   // 2024 is a leap year, Feb 29 is Thu
   const run2024 = cron.nextRun(new Date("2024-02-01"));
-  assertEquals(run2024?.getFullYear(), 2024);
-  assertEquals(run2024?.getMonth(), 1);
-  assertEquals(run2024?.getDate(), 29); // Feb 29 is Thu (weekday)
+  // Feb 29 is Thu (weekday)
+  assertEquals([run2024?.getFullYear(), run2024?.getMonth(), run2024?.getDate()], [2024, 1, 29]);
 
   // 2025 is not a leap year, Feb 28 is Fri
   const run2025 = cron.nextRun(new Date("2025-02-01"));
-  assertEquals(run2025?.getFullYear(), 2025);
-  assertEquals(run2025?.getMonth(), 1);
-  assertEquals(run2025?.getDate(), 28); // Feb 28 is Fri (weekday)
+  // Feb 28 is Fri (weekday)
+  assertEquals([run2025?.getFullYear(), run2025?.getMonth(), run2025?.getDate()], [2025, 1, 28]);
 });
 
 test("LW modifier should handle months ending on Saturday", function () {
@@ -320,15 +318,13 @@ test("29W in February should only match leap years", function () {
 
   // 2025 is not a leap year, should skip to 2028
   const run1 = cron.nextRun(new Date("2025-02-01"));
-  assertEquals(run1?.getFullYear(), 2028);
-  assertEquals(run1?.getMonth(), 1); // February
-  assertEquals(run1?.getDate(), 29);
+  // February
+  assertEquals([run1?.getFullYear(), run1?.getMonth(), run1?.getDate()], [2028, 1, 29]);
 
   // 2024 is a leap year, should match 2024
   const run2 = cron.nextRun(new Date("2024-02-01"));
-  assertEquals(run2?.getFullYear(), 2024);
-  assertEquals(run2?.getMonth(), 1); // February
-  assertEquals(run2?.getDate(), 29);
+  // February
+  assertEquals([run2?.getFullYear(), run2?.getMonth(), run2?.getDate()], [2024, 1, 29]);
 });
 
 /**
@@ -501,8 +497,7 @@ test("calling schedule() inside callback and firing after stop() do not leak or 
     active.clear();
     now += 1000;
     firstCallback();
-    assertEquals(runs, 1);
-    assertEquals(active.size, 1);
+    assertEquals([runs, active.size], [1, 1]);
 
     // Stopping cancels the active timer, and any stale trigger callback is ignored
     const pendingCallback = [...active.values()][0];
@@ -511,8 +506,7 @@ test("calling schedule() inside callback and firing after stop() do not leak or 
 
     now += 1000;
     pendingCallback();
-    assertEquals(runs, 1);
-    assertEquals(active.size, 0);
+    assertEquals([runs, active.size], [1, 0]);
     assert(job.isStopped());
   } finally {
     globalThis.Date = RealDate;

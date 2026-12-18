@@ -22,8 +22,7 @@ test("enumerate() honors maxRuns without mutating the parent and reset restores 
   const iter = job.enumerate(start);
 
   const runs = Array.from(iter);
-  assertEquals(runs.length, 2);
-  assertEquals(iter.peek(), null);
+  assertEquals([runs.length, iter.peek()], [2, null]);
   assertEquals(iter.next().done, true);
   assertEquals(job.runsLeft(), 2);
 
@@ -161,8 +160,7 @@ test("enumerate() reset() clears the done flag", function () {
   // First call returns the one-off date, second is done
   const a = iter.next();
   const b = iter.next();
-  assertEquals(a.done, false);
-  assertEquals(b.done, true);
+  assertEquals([a.done, b.done], [false, true]);
   // Reset before the fire date — done flag must be cleared
   iter.reset(before);
   const c = iter.next();
@@ -245,8 +243,7 @@ test("enumerate() with timezone: string startAt is parsed in the Cron timezone",
 test("enumerate() accepts an ISO 8601 string as startAt", function () {
   const iter = new Cron("0 0 * * * *").enumerate("2024-06-01T00:00:00");
   const result = iter.next();
-  assertEquals(result.done, false);
-  assertEquals(result.value instanceof Date, true);
+  assertEquals([result.done, result.value instanceof Date], [false, true]);
 });
 
 // Once-only job
@@ -256,9 +253,7 @@ test("enumerate() on a once-only job returns one date then done", function () {
   const iter = new Cron(fireAt).enumerate();
   const a = iter.next();
   const b = iter.next();
-  assertEquals(a.done, false);
-  assertEquals(a.value instanceof Date, true);
-  assertEquals(b.done, true);
+  assertEquals([a.done, a.value instanceof Date, b.done], [false, true, true]);
 });
 
 test("iterator without startAt keeps its captured reference through peek and reset", () => {

@@ -378,8 +378,8 @@ test("W Modifier: '1W' on a Saturday should run on Monday the 3rd", function () 
   // June 1, 2025 is a Sunday. The nearest weekday is Monday, June 2nd.
   const scheduler = new Cron("0 0 0 1W 6 *", { timezone: "Etc/UTC" });
   const nextRun = scheduler.nextRun("2025-05-01T00:00:00Z");
-  assertEquals(nextRun?.getUTCDate(), 2);
-  assertEquals(nextRun?.getUTCMonth(), 5); // June
+  // June
+  assertEquals([nextRun?.getUTCDate(), nextRun?.getUTCMonth()], [2, 5]);
 });
 
 test("W Modifier: '31W' on a Sunday should run on Friday the 29th", function () {

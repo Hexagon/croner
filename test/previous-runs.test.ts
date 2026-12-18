@@ -221,8 +221,7 @@ test("previousRuns() with one-off schedule returns single date if before referen
   const runs = job.previousRuns(5, referenceDate);
 
   // Should only return the one scheduled time
-  assertEquals(runs.length, 1);
-  assertEquals(runs[0].toISOString(), "2024-01-01T12:00:00.000Z");
+  assertEquals([runs.length, runs[0].toISOString()], [1, "2024-01-01T12:00:00.000Z"]);
 });
 
 test("previousRuns() with one-off schedule returns nothing if after reference", () => {

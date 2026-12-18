@@ -9,13 +9,9 @@ test("5-part mode should force seconds to 0", function () {
   const nextRuns = scheduler.nextRuns(3, "2024-01-01T00:00:00");
 
   // In 5-part mode, seconds should be forced to 0
-  assertEquals(nextRuns[0].getSeconds(), 0);
-  assertEquals(nextRuns[1].getSeconds(), 0);
-  assertEquals(nextRuns[2].getSeconds(), 0);
+  assertEquals(nextRuns.slice(0, 3).map((d) => d.getSeconds()), [0, 0, 0]);
   // Starting from 00:00:00, next runs are at 00:01:00, 00:02:00, 00:03:00
-  assertEquals(nextRuns[0].getMinutes(), 1);
-  assertEquals(nextRuns[1].getMinutes(), 2);
-  assertEquals(nextRuns[2].getMinutes(), 3);
+  assertEquals(nextRuns.slice(0, 3).map((d) => d.getMinutes()), [1, 2, 3]);
 });
 
 test("5-part mode should work with traditional 5-field pattern", function () {
@@ -24,16 +20,10 @@ test("5-part mode should work with traditional 5-field pattern", function () {
   const nextRuns = scheduler.nextRuns(3, "2024-01-01T00:00:00");
 
   // Should run at minute 0 of each hour, at second 0
-  assertEquals(nextRuns[0].getSeconds(), 0);
-  assertEquals(nextRuns[1].getSeconds(), 0);
-  assertEquals(nextRuns[2].getSeconds(), 0);
-  assertEquals(nextRuns[0].getMinutes(), 0);
-  assertEquals(nextRuns[1].getMinutes(), 0);
-  assertEquals(nextRuns[2].getMinutes(), 0);
+  for (const v of [0, 1, 2]) assertEquals(nextRuns[v].getSeconds(), 0);
+  for (const v of [0, 1, 2]) assertEquals(nextRuns[v].getMinutes(), 0);
   // Starting from 00:00:00, next runs are at 01:00:00, 02:00:00, 03:00:00
-  assertEquals(nextRuns[0].getHours(), 1);
-  assertEquals(nextRuns[1].getHours(), 2);
-  assertEquals(nextRuns[2].getHours(), 3);
+  assertEquals(nextRuns.slice(0, 3).map((d) => d.getHours()), [1, 2, 3]);
 });
 
 test("5-part mode with minute and hour pattern", function () {
@@ -55,9 +45,7 @@ test("5-part mode with day of month pattern", function () {
 
   // With 5-part mode, it should run at 10:15:00 on Jan 1
   // and years should be ignored (will run every year)
-  assertEquals(nextRun?.getHours(), 10);
-  assertEquals(nextRun?.getMinutes(), 15);
-  assertEquals(nextRun?.getSeconds(), 0);
+  assertEquals([nextRun?.getHours(), nextRun?.getMinutes(), nextRun?.getSeconds()], [10, 15, 0]);
 });
 
 test("5-part mode should force years to wildcard", function () {
@@ -65,8 +53,7 @@ test("5-part mode should force years to wildcard", function () {
 
   // Should be able to get runs in any year since years are ignored in 5-part mode
   const nextRuns = scheduler.nextRuns(5, "2026-01-01T00:00:00");
-  assertEquals(nextRuns.length, 5);
-  assertEquals(nextRuns[0].getFullYear(), 2026);
+  assertEquals([nextRuns.length, nextRuns[0].getFullYear()], [5, 2026]);
 });
 
 // Tests for 6-part mode
@@ -81,9 +68,8 @@ test("6-part mode should preserve seconds but ignore years", function () {
   assertEquals(nextRun1?.getSeconds(), 0); // Seconds preserved
 
   const nextRun2 = scheduler.nextRun("2025-01-02T00:00:00");
-  assertEquals(nextRun2?.getFullYear(), 2026);
-  assertEquals(nextRun2?.getMonth(), 0); // January
-  assertEquals(nextRun2?.getDate(), 1);
+  // January
+  assertEquals([nextRun2?.getFullYear(), nextRun2?.getMonth(), nextRun2?.getDate()], [2026, 0, 1]);
 });
 
 test("6-part mode should work with any day pattern", function () {
@@ -114,8 +100,7 @@ test("7-part mode should preserve both seconds and years", function () {
   const scheduler = new Cron("15 30 12 * * * 2025", { mode: "7-part" });
 
   const nextRun = scheduler.nextRun("2024-01-01T00:00:00");
-  assertEquals(nextRun?.getFullYear(), 2025);
-  assertEquals(nextRun?.getSeconds(), 15);
+  assertEquals([nextRun?.getFullYear(), nextRun?.getSeconds()], [2025, 15]);
 
   const noRun = scheduler.nextRun("2026-01-01T00:00:00");
   assertEquals(noRun, null); // No runs after 2025
@@ -125,9 +110,7 @@ test("7-part mode with year ranges should work correctly", function () {
   const scheduler = new Cron("0 0 12 1 1 * 2025-2027", { mode: "7-part" });
 
   const nextRuns = scheduler.nextRuns(3, "2024-01-01T00:00:00");
-  assertEquals(nextRuns[0].getFullYear(), 2025);
-  assertEquals(nextRuns[1].getFullYear(), 2026);
-  assertEquals(nextRuns[2].getFullYear(), 2027);
+  assertEquals(nextRuns.slice(0, 3).map((d) => d.getFullYear()), [2025, 2026, 2027]);
 
   // No more runs after 2027
   const noRun = scheduler.nextRun("2028-01-01T00:00:00");
@@ -140,9 +123,7 @@ test("auto mode should preserve specific seconds", function () {
   const nextRuns = scheduler.nextRuns(3, "2024-01-01T00:00:00");
 
   // Should run only at second 30 of each minute
-  assertEquals(nextRuns[0].getSeconds(), 30);
-  assertEquals(nextRuns[1].getSeconds(), 30);
-  assertEquals(nextRuns[2].getSeconds(), 30);
+  assertEquals(nextRuns.slice(0, 3).map((d) => d.getSeconds()), [30, 30, 30]);
 });
 
 test("auto mode should preserve specific years", function () {
@@ -161,9 +142,7 @@ test("default (no mode specified) should work like auto mode", function () {
   const nextRuns = scheduler.nextRuns(3, "2024-01-01T00:00:00");
 
   // Should run only at second 30 of each minute
-  assertEquals(nextRuns[0].getSeconds(), 30);
-  assertEquals(nextRuns[1].getSeconds(), 30);
-  assertEquals(nextRuns[2].getSeconds(), 30);
+  assertEquals(nextRuns.slice(0, 3).map((d) => d.getSeconds()), [30, 30, 30]);
 });
 
 // Edge case tests
@@ -172,8 +151,7 @@ test("6-part mode with wildcard pattern should work correctly", function () {
   const nextRuns = scheduler.nextRuns(2, "2024-12-31T00:00:00");
 
   // Should work across year boundaries (years are ignored in 6-part mode)
-  assertEquals(nextRuns[0].getFullYear(), 2024);
-  assertEquals(nextRuns[1].getFullYear(), 2025);
+  assertEquals(nextRuns.slice(0, 2).map((d) => d.getFullYear()), [2024, 2025]);
 });
 
 test("5-part mode with minute stepping pattern", function () {
@@ -181,9 +159,7 @@ test("5-part mode with minute stepping pattern", function () {
   const nextRuns = scheduler.nextRuns(3, "2024-01-01T00:00:00");
 
   // With 5-part mode, seconds are forced to 0, minutes step by 15
-  assertEquals(nextRuns[0].getSeconds(), 0);
-  assertEquals(nextRuns[1].getSeconds(), 0);
-  assertEquals(nextRuns[2].getSeconds(), 0);
+  for (const v of [0, 1, 2]) assertEquals(nextRuns[v].getSeconds(), 0);
   assertEquals(nextRuns[0].getMinutes(), 15);
   assertEquals(nextRuns[1].getMinutes(), 30);
   assertEquals(nextRuns[2].getMinutes(), 45);
@@ -306,8 +282,7 @@ test("5-or-6-parts mode should wildcard years for both 5 and 6 part patterns", f
   const runs5 = scheduler5.nextRuns(2, "2025-12-31T23:59:00");
   const runs6 = scheduler6.nextRuns(2, "2025-12-31T23:59:00");
 
-  assertEquals(runs5[0].getFullYear(), 2026);
-  assertEquals(runs6[0].getFullYear(), 2026);
+  assertEquals([runs5[0].getFullYear(), runs6[0].getFullYear()], [2026, 2026]);
 });
 
 // Tests for 6-or-7-parts mode
@@ -337,8 +312,7 @@ test("6-or-7-parts mode with 6-part should wildcard years", function () {
   // 6-part pattern in 6-or-7-parts mode should work across years
   const runs = scheduler.nextRuns(2, "2025-12-31T23:59:00");
 
-  assertEquals(runs[0].getFullYear(), 2026);
-  assertEquals(runs[1].getFullYear(), 2026);
+  assertEquals(runs.slice(0, 2).map((d) => d.getFullYear()), [2026, 2026]);
 });
 
 test("6-or-7-parts mode with 7-part should respect years", function () {
@@ -347,8 +321,7 @@ test("6-or-7-parts mode with 7-part should respect years", function () {
   // 7-part pattern in 6-or-7-parts mode should respect years
   const runs = scheduler.nextRuns(2, "2024-01-01T00:00:00");
 
-  assertEquals(runs[0].getFullYear(), 2025);
-  assertEquals(runs[1].getFullYear(), 2025);
+  assertEquals(runs.slice(0, 2).map((d) => d.getFullYear()), [2025, 2025]);
 
   // Should not return runs after 2025
   const noRuns = scheduler.nextRun("2026-01-01T00:00:00");

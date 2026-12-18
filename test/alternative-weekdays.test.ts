@@ -191,9 +191,8 @@ test("alternativeWeekdays: true with case insensitivity - sun, Sun, SUN all work
   const next3 = job3.nextRun();
 
   assert(next1 !== null && next2 !== null && next3 !== null);
-  assertEquals(next1.getDay(), 0); // All should be Sunday
-  assertEquals(next2.getDay(), 0);
-  assertEquals(next3.getDay(), 0);
+  // All should be Sunday
+  assertEquals([next1.getDay(), next2.getDay(), next3.getDay()], [0, 0, 0]);
 });
 
 test("alternativeWeekdays option should not affect other fields", function () {

@@ -449,8 +449,7 @@ for (const pattern of ["0 0 0 1 1 * 2020", "0 0 0 29 2 * 2021"]) {
     });
 
     try {
-      assertEquals(scheduler.isRunning(), false);
-      assertEquals(scheduler.currentRun(), null);
+      assertEquals([scheduler.isRunning(), scheduler.currentRun()], [false, null]);
     } finally {
       scheduler.stop();
     }

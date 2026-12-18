@@ -18,19 +18,14 @@ test("Year stepping with range should work correctly", function () {
   const cron = new Cron("0 0 0 1 1 * 2024-2030/2");
   const runs = cron.nextRuns(4, "2023-12-31T00:00:00Z");
 
-  assertEquals(runs[0]?.getFullYear(), 2024);
-  assertEquals(runs[1]?.getFullYear(), 2026);
-  assertEquals(runs[2]?.getFullYear(), 2028);
-  assertEquals(runs[3]?.getFullYear(), 2030);
+  assertEquals(runs.slice(0, 4).map((d) => d?.getFullYear()), [2024, 2026, 2028, 2030]);
 });
 
 test("Comma-separated years should work correctly", function () {
   const cron = new Cron("0 0 0 1 1 * 2024,2026,2028");
   const runs = cron.nextRuns(3, "2023-12-31T00:00:00Z");
 
-  assertEquals(runs[0]?.getFullYear(), 2024);
-  assertEquals(runs[1]?.getFullYear(), 2026);
-  assertEquals(runs[2]?.getFullYear(), 2028);
+  assertEquals(runs.slice(0, 3).map((d) => d?.getFullYear()), [2024, 2026, 2028]);
 });
 
 test("*/2 year stepping should work (every other year, even)", function () {
@@ -38,9 +33,7 @@ test("*/2 year stepping should work (every other year, even)", function () {
   const runs = cron.nextRuns(3, "2024-12-31T00:00:00Z");
 
   // */2 steps from 0 by 2 (skipping invalid year 0), matching even years: 2026, 2028, 2030
-  assertEquals(runs[0]?.getFullYear(), 2026);
-  assertEquals(runs[1]?.getFullYear(), 2028);
-  assertEquals(runs[2]?.getFullYear(), 2030);
+  assertEquals(runs.slice(0, 3).map((d) => d?.getFullYear()), [2026, 2028, 2030]);
 });
 
 test("Year range 1-9999/2 should work for odd years", function () {
@@ -48,9 +41,7 @@ test("Year range 1-9999/2 should work for odd years", function () {
   const runs = cron.nextRuns(3, "2024-01-01T00:00:01Z");
 
   // Should get odd years: 2025, 2027, 2029
-  assertEquals(runs[0]?.getFullYear(), 2025);
-  assertEquals(runs[1]?.getFullYear(), 2027);
-  assertEquals(runs[2]?.getFullYear(), 2029);
+  assertEquals(runs.slice(0, 3).map((d) => d?.getFullYear()), [2025, 2027, 2029]);
 });
 
 /**
@@ -104,9 +95,9 @@ test("1W when 1st is Saturday should move to Monday the 3rd", function () {
   const cron = new Cron("0 0 1W 3 *");
   const next = cron.nextRun("2025-02-01T00:00:00Z");
 
-  assertEquals(next?.getFullYear(), 2025);
-  assertEquals(next?.getMonth(), 2); // March
-  assertEquals(next?.getDate(), 3); // Monday
+  // March
+  // Monday
+  assertEquals([next?.getFullYear(), next?.getMonth(), next?.getDate()], [2025, 2, 3]);
 });
 
 test("1W when 1st is Sunday should move to Monday the 2nd", function () {
@@ -114,9 +105,9 @@ test("1W when 1st is Sunday should move to Monday the 2nd", function () {
   const cron = new Cron("0 0 1W 6 *");
   const next = cron.nextRun("2025-05-01T00:00:00Z");
 
-  assertEquals(next?.getFullYear(), 2025);
-  assertEquals(next?.getMonth(), 5); // June
-  assertEquals(next?.getDate(), 2); // Monday
+  // June
+  // Monday
+  assertEquals([next?.getFullYear(), next?.getMonth(), next?.getDate()], [2025, 5, 2]);
 });
 
 /**
@@ -128,8 +119,7 @@ test("Friday the 13th using + modifier", function () {
 
   // All results should be Friday (day 5) and 13th of month
   for (const run of runs) {
-    assertEquals(run.getDate(), 13);
-    assertEquals(run.getDay(), 5);
+    assertEquals([run.getDate(), run.getDay()], [13, 5]);
   }
 });
 
@@ -239,9 +229,7 @@ test("Interval of 1 day (86400 seconds) should work", function () {
   const runs = cron.nextRuns(3, "2024-01-01T00:00:00Z");
 
   // Each run should be 1 day apart, starting from day after reference
-  assertEquals(runs[0].getUTCDate(), 2);
-  assertEquals(runs[1].getUTCDate(), 3);
-  assertEquals(runs[2].getUTCDate(), 4);
+  assertEquals(runs.slice(0, 3).map((d) => d.getUTCDate()), [2, 3, 4]);
 });
 
 /**

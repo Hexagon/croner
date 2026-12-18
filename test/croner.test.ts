@@ -115,9 +115,7 @@ testEach<[string]>([
   ["Croner should increment hours", "0 0 * * * *"],
 ], (pattern) => {
   let runs = new Cron(pattern).nextRuns(4);
-  assertEquals(runs[0] < runs[1], true);
-  assertEquals(runs[1] < runs[2], true);
-  assertEquals(runs[2] < runs[3], true);
+  assertEquals([runs[0] < runs[1], runs[1] < runs[2], runs[2] < runs[3]], [true, true, true]);
 });
 
 testEach<[string]>([
@@ -128,9 +126,7 @@ testEach<[string]>([
   ["Croner should increment last day of month", "0 0 0 L * *"],
 ], (pattern) => {
   let runs = new Cron(pattern).nextRuns(4);
-  assertEquals(true, runs[0] < runs[1]);
-  assertEquals(true, runs[1] < runs[2]);
-  assertEquals(true, runs[2] < runs[3]);
+  assertEquals([runs[0] < runs[1], runs[1] < runs[2], runs[2] < runs[3]], [true, true, true]);
 });
 
 test("Croner should give correct last day of months", function () {
@@ -321,17 +317,13 @@ test(
 
 test("sanity check start stop resume", function () {
   let job = new Cron("* * * 1 11 4", () => {});
-  assertEquals(job.isRunning(), true);
-  assertEquals(job.isStopped(), false);
+  assertEquals([job.isRunning(), job.isStopped()], [true, false]);
   job.pause();
-  assertEquals(job.isRunning(), false);
-  assertEquals(job.isStopped(), false);
+  assertEquals([job.isRunning(), job.isStopped()], [false, false]);
   job.resume();
-  assertEquals(job.isRunning(), true);
-  assertEquals(job.isStopped(), false);
+  assertEquals([job.isRunning(), job.isStopped()], [true, false]);
   job.stop();
-  assertEquals(job.isRunning(), false);
-  assertEquals(job.isStopped(), true);
+  assertEquals([job.isRunning(), job.isStopped()], [false, true]);
 });
 
 test(
@@ -417,8 +409,7 @@ test("Test milliseconds to 01:01:01 XXXX-01-01 (most often next year), 1000s ste
     while (prevRun < target) {
       left = scheduler.msToNext(prevRun)!;
       diff = Math.abs((target.getTime() - prevRun.getTime()) - left);
-      assertEquals(true, diff <= 1000);
-      assertEquals(true, diff >= 0);
+      assertEquals([diff <= 1000, diff >= 0], [true, true]);
 
       // Advance 1000s
       prevRun.setMilliseconds(1000000);
@@ -439,8 +430,7 @@ test("Test milliseconds to 23:59:59 XXXX-01-01 (most often next year), 1000s ste
     while (prevRun < target) {
       left = scheduler.msToNext(prevRun);
       diff = Math.abs((target.getTime() - prevRun.getTime()) - left!);
-      assertEquals(true, diff <= 1000);
-      assertEquals(true, diff >= 0);
+      assertEquals([diff <= 1000, diff >= 0], [true, true]);
 
       // Advance 1000s
       prevRun.setMilliseconds(1000000);
@@ -970,8 +960,7 @@ test("Fire-once job scheduled significantly in past (> 1s) should not fire", fun
   const pastTime = new Date(Date.now() - 2000);
   const job = new Cron(pastTime);
   // Should return null for nextRun
-  assertEquals(job.nextRun(), null);
-  assertEquals(job.isRunning(), false);
+  assertEquals([job.nextRun(), job.isRunning()], [null, false]);
   job.stop();
 });
 
@@ -1064,8 +1053,7 @@ test(
 
     setTimeout(() => {
       // After firing, previousRun should be set and nextRun should be null
-      assertEquals(job.previousRun() !== null, true);
-      assertEquals(job.nextRun(), null);
+      assertEquals([job.previousRun() !== null, job.nextRun()], [true, null]);
       job.stop();
       resolve();
     }, 200);
@@ -1190,8 +1178,7 @@ test("isBusy() stays true until all overlapping runs have finished", async funct
   release();
   await first;
   job.stop();
-  assertEquals(busyWhileFirstRuns, true);
-  assertEquals(job.isBusy(), false);
+  assertEquals([busyWhileFirstRuns, job.isBusy()], [true, false]);
 });
 
 test(

@@ -73,9 +73,7 @@ test("Pending catch callback should not delay trigger or keep the job busy", asy
   });
   try {
     await sleep(20);
-    assertEquals(triggerDone, true);
-    assertEquals(catchFinished, false);
-    assertEquals(job.isBusy(), false);
+    assertEquals([triggerDone, catchFinished, job.isBusy()], [true, false, false]);
   } finally {
     release();
     await triggered;
@@ -106,8 +104,7 @@ test("Pending catch callback should not block a later scheduled run with protect
   try {
     await started;
     await sleep(1100);
-    assertEquals(runs >= 2, true);
-    assertEquals(job.isBusy(), false);
+    assertEquals([runs >= 2, job.isBusy()], [true, false]);
   } finally {
     job.stop();
     release();

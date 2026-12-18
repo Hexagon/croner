@@ -255,67 +255,27 @@ test("sloppyRanges stepping treats 7 as end-of-week Sunday only", function () {
 // Stepping value tests
 test("Steps for hours should yield correct hours", function () {
   let nextRuns = new Cron("1 1 */3 * * *").nextRuns(10, "2020-01-01T00:00:00");
-  assertEquals(nextRuns[0].getHours(), 0);
-  assertEquals(nextRuns[1].getHours(), 3);
-  assertEquals(nextRuns[2].getHours(), 6);
-  assertEquals(nextRuns[3].getHours(), 9);
-  assertEquals(nextRuns[4].getHours(), 12);
-  assertEquals(nextRuns[5].getHours(), 15);
-  assertEquals(nextRuns[6].getHours(), 18);
-  assertEquals(nextRuns[7].getHours(), 21);
-  assertEquals(nextRuns[8].getHours(), 0);
-  assertEquals(nextRuns[9].getHours(), 3);
+  assertEquals(nextRuns.slice(0, 10).map((d) => d.getHours()), [0, 3, 6, 9, 12, 15, 18, 21, 0, 3]);
 });
 
 test("Steps for hours should yield correct hours with range", function () {
   let nextRuns = new Cron("1 1 0-23/3 * * *").nextRuns(10, "2020-01-01T00:00:00");
-  assertEquals(nextRuns[0].getHours(), 0);
-  assertEquals(nextRuns[1].getHours(), 3);
-  assertEquals(nextRuns[2].getHours(), 6);
-  assertEquals(nextRuns[3].getHours(), 9);
-  assertEquals(nextRuns[4].getHours(), 12);
-  assertEquals(nextRuns[5].getHours(), 15);
-  assertEquals(nextRuns[6].getHours(), 18);
-  assertEquals(nextRuns[7].getHours(), 21);
-  assertEquals(nextRuns[8].getHours(), 0);
-  assertEquals(nextRuns[9].getHours(), 3);
+  assertEquals(nextRuns.slice(0, 10).map((d) => d.getHours()), [0, 3, 6, 9, 12, 15, 18, 21, 0, 3]);
 });
 
 test("Steps for hours should yield correct hours with range and stepping and comma-separated values", function () {
   let nextRuns = new Cron("1 1 0-12/3,1,10 * * *").nextRuns(10, "2020-01-01T00:00:00");
-  assertEquals(nextRuns[0].getHours(), 0);
-  assertEquals(nextRuns[1].getHours(), 1);
-  assertEquals(nextRuns[2].getHours(), 3);
-  assertEquals(nextRuns[3].getHours(), 6);
-  assertEquals(nextRuns[4].getHours(), 9);
-  assertEquals(nextRuns[5].getHours(), 10);
-  assertEquals(nextRuns[6].getHours(), 12);
+  assertEquals(nextRuns.slice(0, 7).map((d) => d.getHours()), [0, 1, 3, 6, 9, 10, 12]);
 });
 
 test("Steps for hours should yield correct hours with wildcard stepping and comma-separated values", function () {
   let nextRuns = new Cron("1 1 */3,1,10 * * *").nextRuns(10, "2020-01-01T00:00:00");
-  assertEquals(nextRuns[0].getHours(), 0);
-  assertEquals(nextRuns[1].getHours(), 1);
-  assertEquals(nextRuns[2].getHours(), 3);
-  assertEquals(nextRuns[3].getHours(), 6);
-  assertEquals(nextRuns[4].getHours(), 9);
-  assertEquals(nextRuns[5].getHours(), 10);
-  assertEquals(nextRuns[6].getHours(), 12);
-  assertEquals(nextRuns[7].getHours(), 15);
-  assertEquals(nextRuns[8].getHours(), 18);
-  assertEquals(nextRuns[9].getHours(), 21);
+  assertEquals(nextRuns.slice(0, 10).map((d) => d.getHours()), [0, 1, 3, 6, 9, 10, 12, 15, 18, 21]);
 });
 
 test("Steps for hours should yield correct hours with range and comma-separated values", function () {
   let nextRuns = new Cron("1 1 0-6,1,10 * * *").nextRuns(10, "2020-01-01T00:00:00");
-  assertEquals(nextRuns[0].getHours(), 0);
-  assertEquals(nextRuns[1].getHours(), 1);
-  assertEquals(nextRuns[2].getHours(), 2);
-  assertEquals(nextRuns[3].getHours(), 3);
-  assertEquals(nextRuns[4].getHours(), 4);
-  assertEquals(nextRuns[5].getHours(), 5);
-  assertEquals(nextRuns[6].getHours(), 6);
-  assertEquals(nextRuns[7].getHours(), 10);
+  assertEquals(nextRuns.slice(0, 8).map((d) => d.getHours()), [0, 1, 2, 3, 4, 5, 6, 10]);
 });
 
 test("Steps for hours should yield correct hours with offset range and comma-separated values on wednesdays (legacy mode)", function () {
@@ -333,32 +293,26 @@ test("Steps for hours should yield correct hours with offset range and comma-sep
 
 test("Steps for months should yield correct months", function () {
   let nextRuns = new Cron("1 1 1 */3 *").nextRuns(10, "2020-12-31T23:59:59");
-  assertEquals(nextRuns[0].getMonth(), 0);
-  assertEquals(nextRuns[1].getMonth(), 3);
-  assertEquals(nextRuns[2].getMonth(), 6);
-  assertEquals(nextRuns[3].getMonth(), 9);
+  assertEquals(nextRuns.slice(0, 4).map((d) => d.getMonth()), [0, 3, 6, 9]);
 });
 
 test("Steps for months should yield correct months with range", function () {
   let nextRuns = new Cron("1 1 1 1-12/3 *").nextRuns(10, "2020-12-31T23:59:59");
-  assertEquals(nextRuns[0].getMonth(), 0);
-  assertEquals(nextRuns[1].getMonth(), 3);
-  assertEquals(nextRuns[2].getMonth(), 6);
-  assertEquals(nextRuns[3].getMonth(), 9);
+  assertEquals(nextRuns.slice(0, 4).map((d) => d.getMonth()), [0, 3, 6, 9]);
 });
 
 test("Steps for months should yield correct months with wildcard and start date", function () {
   let nextRuns = new Cron("1 1 1 */2 *").nextRuns(10, "2020-05-01T00:00:00");
-  assertEquals(nextRuns[0].getMonth(), 4); // May (current month, as */2 includes 0,2,4,6,8,10)
-  assertEquals(nextRuns[1].getMonth(), 6); // July
-  assertEquals(nextRuns[2].getMonth(), 8); // September
-  assertEquals(nextRuns[3].getMonth(), 10); // November
-  assertEquals(nextRuns[4].getMonth(), 0); // January (next year)
+  // May (current month, as */2 includes 0,2,4,6,8,10)
+  // July
+  // September
+  // November
+  // January (next year)
+  assertEquals(nextRuns.slice(0, 5).map((d) => d.getMonth()), [4, 6, 8, 10, 0]);
 });
 
 test("Steps for days should yield correct days with wildcard and start date", function () {
   let nextRuns = new Cron("1 1 */3 * *").nextRuns(10, "2020-12-05T00:00:00");
-  assertEquals(nextRuns[0].getDate(), 7); // */3 includes 1,4,7,10,13,... next is 7
-  assertEquals(nextRuns[1].getDate(), 10);
-  assertEquals(nextRuns[2].getDate(), 13);
+  // */3 includes 1,4,7,10,13,... next is 7
+  assertEquals(nextRuns.slice(0, 3).map((d) => d.getDate()), [7, 10, 13]);
 });

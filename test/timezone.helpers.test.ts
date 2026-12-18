@@ -21,12 +21,8 @@ test("toTZ respects DST (EDT)", () => {
   const d = new Date("2025-07-01T12:00:00Z"); // UTC
   const tp = toTZ(d, "America/New_York"); // EDT (UTC-4)
 
-  assertEquals(tp.y, 2025);
-  assertEquals(tp.m, 7);
-  assertEquals(tp.d, 1);
-  assertEquals(tp.h, 8); // 12:00Z -> 08:00 local
-  assertEquals(tp.i, 0);
-  assertEquals(tp.s, 0);
+  // 12:00Z -> 08:00 local
+  assertEquals([tp.y, tp.m, tp.d, tp.h, tp.i, tp.s], [2025, 7, 1, 8, 0, 0]);
 });
 
 test("fromTZ converts local time in tz to UTC Date (EST)", () => {

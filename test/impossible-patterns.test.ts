@@ -57,9 +57,7 @@ test("Valid pattern should still work correctly", function () {
 
   // Should return a valid date
   assertExists(next);
-  assertEquals(next.getHours(), 3);
-  assertEquals(next.getMinutes(), 0);
-  assertEquals(next.getSeconds(), 0);
+  assertEquals([next.getHours(), next.getMinutes(), next.getSeconds()], [3, 0, 0]);
 });
 
 test("Pattern with far future year should work within limits", function () {

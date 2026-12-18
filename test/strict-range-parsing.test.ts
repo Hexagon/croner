@@ -10,29 +10,19 @@ import { shouldThrow, testEach } from "./utils.ts";
 test("Strict range parsing: */10 should be allowed", function () {
   let scheduler = new Cron("*/10 * * * * *");
   let nextRuns = scheduler.nextRuns(5, "2020-01-01T00:00:00");
-  assertEquals(nextRuns[0].getSeconds(), 10);
-  assertEquals(nextRuns[1].getSeconds(), 20);
-  assertEquals(nextRuns[2].getSeconds(), 30);
-  assertEquals(nextRuns[3].getSeconds(), 40);
-  assertEquals(nextRuns[4].getSeconds(), 50);
+  assertEquals(nextRuns.slice(0, 5).map((d) => d.getSeconds()), [10, 20, 30, 40, 50]);
 });
 
 test("Strict range parsing: 0-59/10 should be allowed", function () {
   let scheduler = new Cron("0-59/10 * * * * *");
   let nextRuns = scheduler.nextRuns(5, "2020-01-01T00:00:00");
-  assertEquals(nextRuns[0].getSeconds(), 10);
-  assertEquals(nextRuns[1].getSeconds(), 20);
-  assertEquals(nextRuns[2].getSeconds(), 30);
-  assertEquals(nextRuns[3].getSeconds(), 40);
-  assertEquals(nextRuns[4].getSeconds(), 50);
+  assertEquals(nextRuns.slice(0, 5).map((d) => d.getSeconds()), [10, 20, 30, 40, 50]);
 });
 
 test("Strict range parsing: 30-50/10 should be allowed", function () {
   let scheduler = new Cron("30-50/10 * * * * *");
   let nextRuns = scheduler.nextRuns(3, "2020-01-01T00:00:00");
-  assertEquals(nextRuns[0].getSeconds(), 30);
-  assertEquals(nextRuns[1].getSeconds(), 40);
-  assertEquals(nextRuns[2].getSeconds(), 50);
+  assertEquals(nextRuns.slice(0, 3).map((d) => d.getSeconds()), [30, 40, 50]);
 });
 
 shouldThrow(
@@ -80,20 +70,13 @@ test("Strict range parsing: */15 in all time fields should be allowed", function
   let scheduler = new Cron("*/15 */15 */3 * * *");
   let nextRun = scheduler.nextRun("2020-01-01T00:00:00");
   if (!nextRun) throw new Error("nextRun should not be null");
-  assertEquals(nextRun.getSeconds(), 15);
-  assertEquals(nextRun.getMinutes(), 0);
-  assertEquals(nextRun.getHours(), 0);
+  assertEquals([nextRun.getSeconds(), nextRun.getMinutes(), nextRun.getHours()], [15, 0, 0]);
 });
 
 test("Strict range parsing: 10-20/2 should be allowed", function () {
   let scheduler = new Cron("10-20/2 * * * * *");
   let nextRuns = scheduler.nextRuns(6, "2020-01-01T00:00:00");
-  assertEquals(nextRuns[0].getSeconds(), 10);
-  assertEquals(nextRuns[1].getSeconds(), 12);
-  assertEquals(nextRuns[2].getSeconds(), 14);
-  assertEquals(nextRuns[3].getSeconds(), 16);
-  assertEquals(nextRuns[4].getSeconds(), 18);
-  assertEquals(nextRuns[5].getSeconds(), 20);
+  assertEquals(nextRuns.slice(0, 6).map((d) => d.getSeconds()), [10, 12, 14, 16, 18, 20]);
 });
 
 test("Strict range parsing: combination of wildcard stepping and ranges should work", function () {
@@ -130,9 +113,7 @@ test("sloppyRanges: /10 should be allowed when sloppyRanges is true", function (
   let scheduler = new Cron("* /10 * * * *", { sloppyRanges: true });
   let nextRuns = scheduler.nextRuns(3, "2020-01-01T00:00:00");
   // Runs every second, but only during minutes 0, 10, 20, 30, 40, 50
-  assertEquals(nextRuns[0].getMinutes(), 0);
-  assertEquals(nextRuns[1].getMinutes(), 0);
-  assertEquals(nextRuns[2].getMinutes(), 0);
+  assertEquals(nextRuns.slice(0, 3).map((d) => d.getMinutes()), [0, 0, 0]);
   // After minute 0, next runs should be in minute 10
   let laterRuns = scheduler.nextRuns(3, "2020-01-01T00:01:00");
   assertEquals(laterRuns[0].getMinutes(), 10);
@@ -153,7 +134,5 @@ testEach<[string, number, number, number]>([
 ], (pattern, expected, expected2, expected3) => {
   let scheduler = new Cron(pattern, { sloppyRanges: true });
   let nextRuns = scheduler.nextRuns(3, "2020-01-01T00:00:00");
-  assertEquals(nextRuns[0].getSeconds(), expected);
-  assertEquals(nextRuns[1].getSeconds(), expected2);
-  assertEquals(nextRuns[2].getSeconds(), expected3);
+  assertEquals(nextRuns.slice(0, 3).map((d) => d.getSeconds()), [expected, expected2, expected3]);
 });
