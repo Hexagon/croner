@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
 import { Cron } from "../src/croner.ts";
+import { testEach } from "./utils.ts";
 
 // Test alternativeWeekdays option (Quartz mode)
 // Standard mode: Sunday=0, Monday=1, ..., Saturday=6
@@ -14,109 +15,93 @@ test("alternativeWeekdays: false (default) should use standard weekday numbering
   assertEquals(next.getDay(), 0); // Sunday
 });
 
-test("alternativeWeekdays: true should use Quartz weekday numbering (1-7)", function () {
+testEach<[string, boolean, number]>([
   // Sunday = 1 in Quartz mode
-  const job = new Cron("0 0 0 * * 1", { alternativeWeekdays: true });
-  const next = job.nextRun();
-  assert(next !== null);
-  assertEquals(next.getDay(), 0); // Sunday (internal representation)
-});
-
-test("alternativeWeekdays: true - Monday should be 2", function () {
+  // Sunday (internal representation)
+  ["alternativeWeekdays: true should use Quartz weekday numbering (1-7)", "0 0 0 * * 1", true, 0],
   // Monday = 2 in Quartz mode
-  const job = new Cron("0 0 0 * * 2", { alternativeWeekdays: true });
-  const next = job.nextRun();
-  assert(next !== null);
-  assertEquals(next.getDay(), 1); // Monday
-});
-
-test("alternativeWeekdays: true - Tuesday should be 3", function () {
+  // Monday
+  ["alternativeWeekdays: true - Monday should be 2", "0 0 0 * * 2", true, 1],
   // Tuesday = 3 in Quartz mode
-  const job = new Cron("0 0 0 * * 3", { alternativeWeekdays: true });
-  const next = job.nextRun();
-  assert(next !== null);
-  assertEquals(next.getDay(), 2); // Tuesday
-});
-
-test("alternativeWeekdays: true - Wednesday should be 4", function () {
+  // Tuesday
+  ["alternativeWeekdays: true - Tuesday should be 3", "0 0 0 * * 3", true, 2],
   // Wednesday = 4 in Quartz mode
-  const job = new Cron("0 0 0 * * 4", { alternativeWeekdays: true });
-  const next = job.nextRun();
-  assert(next !== null);
-  assertEquals(next.getDay(), 3); // Wednesday
-});
-
-test("alternativeWeekdays: true - Thursday should be 5", function () {
+  // Wednesday
+  ["alternativeWeekdays: true - Wednesday should be 4", "0 0 0 * * 4", true, 3],
   // Thursday = 5 in Quartz mode
-  const job = new Cron("0 0 0 * * 5", { alternativeWeekdays: true });
-  const next = job.nextRun();
-  assert(next !== null);
-  assertEquals(next.getDay(), 4); // Thursday
-});
-
-test("alternativeWeekdays: true - Friday should be 6", function () {
+  // Thursday
+  ["alternativeWeekdays: true - Thursday should be 5", "0 0 0 * * 5", true, 4],
   // Friday = 6 in Quartz mode
-  const job = new Cron("0 0 0 * * 6", { alternativeWeekdays: true });
-  const next = job.nextRun();
-  assert(next !== null);
-  assertEquals(next.getDay(), 5); // Friday
-});
-
-test("alternativeWeekdays: true - Saturday should be 7", function () {
+  // Friday
+  ["alternativeWeekdays: true - Friday should be 6", "0 0 0 * * 6", true, 5],
   // Saturday = 7 in Quartz mode
-  const job = new Cron("0 0 0 * * 7", { alternativeWeekdays: true });
+  // Saturday
+  ["alternativeWeekdays: true - Saturday should be 7", "0 0 0 * * 7", true, 6],
+  // Sunday
+  [
+    "alternativeWeekdays: true - SUN (name) should map to 1 and match Sunday",
+    "0 0 0 * * SUN",
+    true,
+    0,
+  ],
+  // Monday
+  [
+    "alternativeWeekdays: true - MON (name) should map to 2 and match Monday",
+    "0 0 0 * * MON",
+    true,
+    1,
+  ],
+  // Tuesday
+  [
+    "alternativeWeekdays: true - TUE (name) should map to 3 and match Tuesday",
+    "0 0 0 * * TUE",
+    true,
+    2,
+  ],
+  // Wednesday
+  [
+    "alternativeWeekdays: true - WED (name) should map to 4 and match Wednesday",
+    "0 0 0 * * WED",
+    true,
+    3,
+  ],
+  // Thursday
+  [
+    "alternativeWeekdays: true - THU (name) should map to 5 and match Thursday",
+    "0 0 0 * * THU",
+    true,
+    4,
+  ],
+  // Friday
+  [
+    "alternativeWeekdays: true - FRI (name) should map to 6 and match Friday",
+    "0 0 0 * * FRI",
+    true,
+    5,
+  ],
+  // Saturday
+  [
+    "alternativeWeekdays: true - SAT (name) should map to 7 and match Saturday",
+    "0 0 0 * * SAT",
+    true,
+    6,
+  ],
+  // Sunday
+  ["alternativeWeekdays: false (standard) - 0 should be Sunday", "0 0 0 * * 0", false, 0],
+  // Sunday
+  ["alternativeWeekdays: false (standard) - 7 should also be Sunday", "0 0 0 * * 7", false, 0],
+  // Sunday
+  [
+    "alternativeWeekdays: false (standard) - SUN should map to 0 (Sunday)",
+    "0 0 0 * * SUN",
+    false,
+    0,
+  ],
+], (pattern, alternativeWeekdays, expected) => {
+  const job = new Cron(pattern, { alternativeWeekdays: alternativeWeekdays });
   const next = job.nextRun();
   assert(next !== null);
-  assertEquals(next.getDay(), 6); // Saturday
-});
-
-test("alternativeWeekdays: true - SUN (name) should map to 1 and match Sunday", function () {
-  const job = new Cron("0 0 0 * * SUN", { alternativeWeekdays: true });
-  const next = job.nextRun();
-  assert(next !== null);
-  assertEquals(next.getDay(), 0); // Sunday
-});
-
-test("alternativeWeekdays: true - MON (name) should map to 2 and match Monday", function () {
-  const job = new Cron("0 0 0 * * MON", { alternativeWeekdays: true });
-  const next = job.nextRun();
-  assert(next !== null);
-  assertEquals(next.getDay(), 1); // Monday
-});
-
-test("alternativeWeekdays: true - TUE (name) should map to 3 and match Tuesday", function () {
-  const job = new Cron("0 0 0 * * TUE", { alternativeWeekdays: true });
-  const next = job.nextRun();
-  assert(next !== null);
-  assertEquals(next.getDay(), 2); // Tuesday
-});
-
-test("alternativeWeekdays: true - WED (name) should map to 4 and match Wednesday", function () {
-  const job = new Cron("0 0 0 * * WED", { alternativeWeekdays: true });
-  const next = job.nextRun();
-  assert(next !== null);
-  assertEquals(next.getDay(), 3); // Wednesday
-});
-
-test("alternativeWeekdays: true - THU (name) should map to 5 and match Thursday", function () {
-  const job = new Cron("0 0 0 * * THU", { alternativeWeekdays: true });
-  const next = job.nextRun();
-  assert(next !== null);
-  assertEquals(next.getDay(), 4); // Thursday
-});
-
-test("alternativeWeekdays: true - FRI (name) should map to 6 and match Friday", function () {
-  const job = new Cron("0 0 0 * * FRI", { alternativeWeekdays: true });
-  const next = job.nextRun();
-  assert(next !== null);
-  assertEquals(next.getDay(), 5); // Friday
-});
-
-test("alternativeWeekdays: true - SAT (name) should map to 7 and match Saturday", function () {
-  const job = new Cron("0 0 0 * * SAT", { alternativeWeekdays: true });
-  const next = job.nextRun();
-  assert(next !== null);
-  assertEquals(next.getDay(), 6); // Saturday
+  assertEquals(next.getDay(), expected);
 });
 
 test("alternativeWeekdays: true - range 2-6 (Mon-Fri) should work", function () {
@@ -167,27 +152,6 @@ test("alternativeWeekdays: true - stepping 1-7/2 should work", function () {
       `Expected Sun/Tue/Thu/Sat, got ${day}`,
     );
   }
-});
-
-test("alternativeWeekdays: false (standard) - 0 should be Sunday", function () {
-  const job = new Cron("0 0 0 * * 0", { alternativeWeekdays: false });
-  const next = job.nextRun();
-  assert(next !== null);
-  assertEquals(next.getDay(), 0); // Sunday
-});
-
-test("alternativeWeekdays: false (standard) - 7 should also be Sunday", function () {
-  const job = new Cron("0 0 0 * * 7", { alternativeWeekdays: false });
-  const next = job.nextRun();
-  assert(next !== null);
-  assertEquals(next.getDay(), 0); // Sunday
-});
-
-test("alternativeWeekdays: false (standard) - SUN should map to 0 (Sunday)", function () {
-  const job = new Cron("0 0 0 * * SUN", { alternativeWeekdays: false });
-  const next = job.nextRun();
-  assert(next !== null);
-  assertEquals(next.getDay(), 0); // Sunday
 });
 
 test("alternativeWeekdays: true with # (nth occurrence) - 6#2 should work", function () {

@@ -1,7 +1,7 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
 import { Cron } from "../src/croner.ts";
-import { shouldThrow } from "./utils.ts";
+import { shouldThrow, testEach } from "./utils.ts";
 
 // Tests for mode option - 5-part mode
 test("5-part mode should force seconds to 0", function () {
@@ -267,20 +267,12 @@ shouldThrow(
   "mode '6-or-7-parts' requires exactly 6 or 7 parts",
 );
 
-test("auto mode should accept 5-part pattern", function () {
-  const scheduler = new Cron("0 * * * *", { mode: "auto" });
-  const nextRun = scheduler.nextRun("2024-01-01T00:00:00");
-  assertEquals(nextRun !== null, true);
-});
-
-test("auto mode should accept 6-part pattern", function () {
-  const scheduler = new Cron("0 0 * * * *", { mode: "auto" });
-  const nextRun = scheduler.nextRun("2024-01-01T00:00:00");
-  assertEquals(nextRun !== null, true);
-});
-
-test("auto mode should accept 7-part pattern", function () {
-  const scheduler = new Cron("0 0 0 * * * 2025", { mode: "auto" });
+testEach<[string]>([
+  ["auto mode should accept 5-part pattern", "0 * * * *"],
+  ["auto mode should accept 6-part pattern", "0 0 * * * *"],
+  ["auto mode should accept 7-part pattern", "0 0 0 * * * 2025"],
+], (pattern) => {
+  const scheduler = new Cron(pattern, { mode: "auto" });
   const nextRun = scheduler.nextRun("2024-01-01T00:00:00");
   assertEquals(nextRun !== null, true);
 });

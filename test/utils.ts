@@ -44,3 +44,11 @@ export function shouldThrow(
 export function shouldNotThrow(cases: Case[]): void {
   for (const [name, fn] of cases) test(name, () => void fn());
 }
+
+// One named test per row. The values after the name are passed to fn.
+export function testEach<T extends unknown[]>(
+  cases: [name: string, ...args: T][],
+  fn: (...args: T) => void,
+): void {
+  for (const [name, ...args] of cases) test(name, () => fn(...(args as unknown as T)));
+}

@@ -1,7 +1,7 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
 import { Cron, scheduledJobs } from "../src/croner.ts";
-import { shouldNotThrow, shouldThrow, sleep, timeout } from "./utils.ts";
+import { shouldNotThrow, shouldThrow, sleep, testEach, timeout } from "./utils.ts";
 
 shouldNotThrow([
   ["new Cron(...) should not throw", () => new Cron("* * * * * *").nextRun()],
@@ -109,57 +109,25 @@ test("@wekly should throw", function () {
   });
 });
 
-test("Croner should increment seconds", function () {
-  let runs = new Cron("* * * * * *").nextRuns(4);
+testEach<[string]>([
+  ["Croner should increment seconds", "* * * * * *"],
+  ["Croner should increment minutes", "0 * * * * *"],
+  ["Croner should increment hours", "0 0 * * * *"],
+], (pattern) => {
+  let runs = new Cron(pattern).nextRuns(4);
   assertEquals(runs[0] < runs[1], true);
   assertEquals(runs[1] < runs[2], true);
   assertEquals(runs[2] < runs[3], true);
 });
 
-test("Croner should increment minutes", function () {
-  let runs = new Cron("0 * * * * *").nextRuns(4);
-  assertEquals(runs[0] < runs[1], true);
-  assertEquals(runs[1] < runs[2], true);
-  assertEquals(runs[2] < runs[3], true);
-});
-
-test("Croner should increment hours", function () {
-  let runs = new Cron("0 0 * * * *").nextRuns(4);
-  assertEquals(runs[0] < runs[1], true);
-  assertEquals(runs[1] < runs[2], true);
-  assertEquals(runs[2] < runs[3], true);
-});
-
-test("Croner should increment days", function () {
-  let runs = new Cron("0 0 0 * * *").nextRuns(4);
-  assertEquals(true, runs[0] < runs[1]);
-  assertEquals(true, runs[1] < runs[2]);
-  assertEquals(true, runs[2] < runs[3]);
-});
-
-test("Croner should increment months", function () {
-  let runs = new Cron("0 0 0 1 * *").nextRuns(4);
-  assertEquals(true, runs[0] < runs[1]);
-  assertEquals(true, runs[1] < runs[2]);
-  assertEquals(true, runs[2] < runs[3]);
-});
-
-test("Croner should increment years", function () {
-  let runs = new Cron("0 0 0 1 12 *").nextRuns(4);
-  assertEquals(true, runs[0] < runs[1]);
-  assertEquals(true, runs[1] < runs[2]);
-  assertEquals(true, runs[2] < runs[3]);
-});
-
-test("Croner should increment weeks", function () {
-  let runs = new Cron("0 0 0 * * 1").nextRuns(4);
-  assertEquals(true, runs[0] < runs[1]);
-  assertEquals(true, runs[1] < runs[2]);
-  assertEquals(true, runs[2] < runs[3]);
-});
-
-test("Croner should increment last day of month", function () {
-  let runs = new Cron("0 0 0 L * *").nextRuns(4);
+testEach<[string]>([
+  ["Croner should increment days", "0 0 0 * * *"],
+  ["Croner should increment months", "0 0 0 1 * *"],
+  ["Croner should increment years", "0 0 0 1 12 *"],
+  ["Croner should increment weeks", "0 0 0 * * 1"],
+  ["Croner should increment last day of month", "0 0 0 L * *"],
+], (pattern) => {
+  let runs = new Cron(pattern).nextRuns(4);
   assertEquals(true, runs[0] < runs[1]);
   assertEquals(true, runs[1] < runs[2]);
   assertEquals(true, runs[2] < runs[3]);

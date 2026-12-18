@@ -1,7 +1,7 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
 import { Cron } from "../src/croner.ts";
-import { shouldThrow } from "./utils.ts";
+import { shouldThrow, testEach } from "./utils.ts";
 
 // Tests for strict range parsing as used by vixie cron and cronie
 // According to OCPS requirements, patterns like */10 and 0-59/10 are allowed,
@@ -138,28 +138,22 @@ test("sloppyRanges: /10 should be allowed when sloppyRanges is true", function (
   assertEquals(laterRuns[0].getMinutes(), 10);
 });
 
-test("sloppyRanges: 5/5 should be allowed when sloppyRanges is true", function () {
-  let scheduler = new Cron("5/5 * * * * *", { sloppyRanges: true });
-  let nextRuns = scheduler.nextRuns(3, "2020-01-01T00:00:00");
-  assertEquals(nextRuns[0].getSeconds(), 5);
-  assertEquals(nextRuns[1].getSeconds(), 10);
-  assertEquals(nextRuns[2].getSeconds(), 15);
-});
-
-test("sloppyRanges: 0/10 should be allowed when sloppyRanges is true", function () {
-  let scheduler = new Cron("0/10 * * * * *", { sloppyRanges: true });
-  let nextRuns = scheduler.nextRuns(3, "2020-01-01T00:00:00");
-  assertEquals(nextRuns[0].getSeconds(), 10);
-  assertEquals(nextRuns[1].getSeconds(), 20);
-  assertEquals(nextRuns[2].getSeconds(), 30);
-});
-
-test("sloppyRanges: 30/30 should be allowed when sloppyRanges is true", function () {
+testEach<[string, number, number, number]>([
+  ["sloppyRanges: 5/5 should be allowed when sloppyRanges is true", "5/5 * * * * *", 5, 10, 15],
+  ["sloppyRanges: 0/10 should be allowed when sloppyRanges is true", "0/10 * * * * *", 10, 20, 30],
   // 30/30 means start at 30, step by 30. So: 30, 60 (out of range)
   // Since 60 is out of range for seconds, it only hits second 30
-  let scheduler = new Cron("30/30 * * * * *", { sloppyRanges: true });
+  [
+    "sloppyRanges: 30/30 should be allowed when sloppyRanges is true",
+    "30/30 * * * * *",
+    30,
+    30,
+    30,
+  ],
+], (pattern, expected, expected2, expected3) => {
+  let scheduler = new Cron(pattern, { sloppyRanges: true });
   let nextRuns = scheduler.nextRuns(3, "2020-01-01T00:00:00");
-  assertEquals(nextRuns[0].getSeconds(), 30);
-  assertEquals(nextRuns[1].getSeconds(), 30);
-  assertEquals(nextRuns[2].getSeconds(), 30);
+  assertEquals(nextRuns[0].getSeconds(), expected);
+  assertEquals(nextRuns[1].getSeconds(), expected2);
+  assertEquals(nextRuns[2].getSeconds(), expected3);
 });

@@ -8,6 +8,7 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
 import { Cron } from "../src/croner.ts";
+import { testEach } from "./utils.ts";
 
 /**
  * W modifier with non-existent days now correctly skips months where the day doesn't exist
@@ -21,16 +22,75 @@ import { Cron } from "../src/croner.ts";
  * For example, 29W in February will only match in leap years when Feb 29 exists.
  * Similarly, 31W will skip months with only 30 days (Apr, Jun, Sep, Nov) and February.
  */
-test("W modifier with non-existent day skips months correctly", function () {
+
+testEach<[string, string, number, number, number]>([
   // February 2025 has only 28 days (not a leap year)
-  const cron = new Cron("0 0 29W 2 *");
-
-  const run = cron.nextRun(new Date("2025-02-01"));
-
   // Should skip to next leap year (2028) where Feb 29 exists
-  assertEquals(run?.getFullYear(), 2028);
-  assertEquals(run?.getMonth(), 1); // February
-  assertEquals(run?.getDate(), 29);
+  // February
+  [
+    "W modifier with non-existent day skips months correctly",
+    "0 0 29W 2 *",
+    "2025-02-01",
+    2028,
+    1,
+    29,
+  ],
+  // Test that W modifier works correctly when the day exists
+  // January 15, 2025 is a Wednesday (already a weekday)
+  // January
+  [
+    "W modifier on valid day in month should work correctly",
+    "0 0 15W 1 *",
+    "2025-01-01",
+    2025,
+    0,
+    15,
+  ],
+  // January 18, 2025 is a Saturday
+  // 18W should match Friday, January 17
+  // Friday before Saturday
+  ["W modifier on Saturday should move to Friday", "0 0 18W 1 *", "2025-01-01", 2025, 0, 17],
+  // January 19, 2025 is a Sunday
+  // 19W should match Monday, January 20
+  // Monday after Sunday
+  ["W modifier on Sunday should move to Monday", "0 0 19W 1 *", "2025-01-01", 2025, 0, 20],
+  // Find a month where the 1st is a Sunday
+  // June 1, 2025 is a Sunday
+  // Start after midnight on June 1
+  // June
+  // Monday
+  [
+    "W modifier on 1st (if Sunday) should move forward to Monday",
+    "0 0 1W 6 *",
+    "2025-06-01T00:00:01",
+    2025,
+    5,
+    2,
+  ],
+  // March 31, 2025 is a Monday (already weekday)
+  // But let's test a month where last day is Sunday
+  // Find such a month - August 31, 2025 is a Sunday
+  // August
+  // Friday before Sunday
+  [
+    "W modifier on last day of month (if Sunday) should move back to Friday",
+    "0 0 31W 8 *",
+    "2025-08-01",
+    2025,
+    7,
+    29,
+  ],
+  // 2024 is a leap year, February has 29 days
+  // February 29, 2024 is a Thursday (weekday)
+  ["W modifier with leap year February 29 should work", "0 0 29W 2 *", "2024-02-01", 2024, 1, 29],
+], (pattern, v2, expected, expected2, expected3) => {
+  const cron = new Cron(pattern);
+
+  const run = cron.nextRun(new Date(v2));
+
+  assertEquals(run?.getFullYear(), expected);
+  assertEquals(run?.getMonth(), expected2);
+  assertEquals(run?.getDate(), expected3);
 });
 
 test("W modifier with day 30 in February skips all years", function () {
@@ -66,62 +126,6 @@ test("W modifier with day 31 in 30-day month (April) skips that month", function
   assertEquals(run, null);
 });
 
-test("W modifier on valid day in month should work correctly", function () {
-  // Test that W modifier works correctly when the day exists
-  // January 15, 2025 is a Wednesday (already a weekday)
-  const cron = new Cron("0 0 15W 1 *");
-  const run = cron.nextRun(new Date("2025-01-01"));
-
-  assertEquals(run?.getFullYear(), 2025);
-  assertEquals(run?.getMonth(), 0); // January
-  assertEquals(run?.getDate(), 15);
-});
-
-test("W modifier on Saturday should move to Friday", function () {
-  // January 18, 2025 is a Saturday
-  // 18W should match Friday, January 17
-  const cron = new Cron("0 0 18W 1 *");
-  const run = cron.nextRun(new Date("2025-01-01"));
-
-  assertEquals(run?.getFullYear(), 2025);
-  assertEquals(run?.getMonth(), 0);
-  assertEquals(run?.getDate(), 17); // Friday before Saturday
-});
-
-test("W modifier on Sunday should move to Monday", function () {
-  // January 19, 2025 is a Sunday
-  // 19W should match Monday, January 20
-  const cron = new Cron("0 0 19W 1 *");
-  const run = cron.nextRun(new Date("2025-01-01"));
-
-  assertEquals(run?.getFullYear(), 2025);
-  assertEquals(run?.getMonth(), 0);
-  assertEquals(run?.getDate(), 20); // Monday after Sunday
-});
-
-test("W modifier on 1st (if Sunday) should move forward to Monday", function () {
-  // Find a month where the 1st is a Sunday
-  // June 1, 2025 is a Sunday
-  const cron = new Cron("0 0 1W 6 *");
-  const run = cron.nextRun(new Date("2025-06-01T00:00:01")); // Start after midnight on June 1
-
-  assertEquals(run?.getFullYear(), 2025);
-  assertEquals(run?.getMonth(), 5); // June
-  assertEquals(run?.getDate(), 2); // Monday
-});
-
-test("W modifier on last day of month (if Sunday) should move back to Friday", function () {
-  // March 31, 2025 is a Monday (already weekday)
-  // But let's test a month where last day is Sunday
-  // Find such a month - August 31, 2025 is a Sunday
-  const cron = new Cron("0 0 31W 8 *");
-  const run = cron.nextRun(new Date("2025-08-01"));
-
-  assertEquals(run?.getFullYear(), 2025);
-  assertEquals(run?.getMonth(), 7); // August
-  assertEquals(run?.getDate(), 29); // Friday before Sunday
-});
-
 test("Multiple W modifiers in same pattern should work", function () {
   // Test pattern with multiple W modifiers
   const cron = new Cron("0 0 1W,15W 1 *");
@@ -132,17 +136,6 @@ test("Multiple W modifiers in same pattern should work", function () {
   // January 15, 2025 is Wednesday (weekday), so 15W = Jan 15
   assertEquals(runs[0]?.getDate(), 1);
   assertEquals(runs[1]?.getDate(), 15);
-});
-
-test("W modifier with leap year February 29 should work", function () {
-  // 2024 is a leap year, February has 29 days
-  // February 29, 2024 is a Thursday (weekday)
-  const cron = new Cron("0 0 29W 2 *");
-  const run = cron.nextRun(new Date("2024-02-01"));
-
-  assertEquals(run?.getFullYear(), 2024);
-  assertEquals(run?.getMonth(), 1);
-  assertEquals(run?.getDate(), 29);
 });
 
 /**

@@ -10,6 +10,7 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
 import { Cron } from "../src/croner.ts";
+import { testEach } from "./utils.ts";
 
 test("? character: should behave as wildcard in seconds field", function () {
   const cron1 = new Cron("? * * * * *");
@@ -163,63 +164,30 @@ test("? character: should work with mixed ? and * in same pattern", function () 
   }
 });
 
-test("? character: should work with ranges", function () {
-  const cron1 = new Cron("0 0 12 1-5 ? *");
-  const cron2 = new Cron("0 0 12 1-5 * *");
-
-  const runs1 = cron1.nextRuns(10);
-  const runs2 = cron2.nextRuns(10);
-
-  for (let i = 0; i < 10; i++) {
-    assertEquals(
-      runs1[i].getTime(),
-      runs2[i].getTime(),
-      `Run ${i + 1} should match`,
-    );
-  }
-});
-
-test("? character: should work with stepping", function () {
-  const cron1 = new Cron("0 ?/15 * * * *");
-  const cron2 = new Cron("0 */15 * * * *");
-
-  const runs1 = cron1.nextRuns(5);
-  const runs2 = cron2.nextRuns(5);
-
-  for (let i = 0; i < 5; i++) {
-    assertEquals(
-      runs1[i].getTime(),
-      runs2[i].getTime(),
-      `Run ${i + 1} should match`,
-    );
-  }
-});
-
-test("? character: should work with comma-separated values", function () {
-  const cron1 = new Cron("0 0,15,30 12 ? * *");
-  const cron2 = new Cron("0 0,15,30 12 * * *");
-
-  const runs1 = cron1.nextRuns(5);
-  const runs2 = cron2.nextRuns(5);
-
-  for (let i = 0; i < 5; i++) {
-    assertEquals(
-      runs1[i].getTime(),
-      runs2[i].getTime(),
-      `Run ${i + 1} should match`,
-    );
-  }
-});
-
-test("? character: multiple ? in same field should work like multiple *", function () {
+testEach<[string, string, number]>([
+  ["? character: should work with ranges", "0 0 12 1-5 ? *", "0 0 12 1-5 * *", 10],
+  ["? character: should work with stepping", "0 ?/15 * * * *", "0 */15 * * * *", 5],
+  [
+    "? character: should work with comma-separated values",
+    "0 0,15,30 12 ? * *",
+    "0 0,15,30 12 * * *",
+    5,
+  ],
   // This tests that global replace works correctly
-  const cron1 = new Cron("0 0 12 ? * ?");
-  const cron2 = new Cron("0 0 12 * * *");
+  [
+    "? character: multiple ? in same field should work like multiple *",
+    "0 0 12 ? * ?",
+    "0 0 12 * * *",
+    5,
+  ],
+], (pattern, pattern2, count) => {
+  const cron1 = new Cron(pattern);
+  const cron2 = new Cron(pattern2);
 
-  const runs1 = cron1.nextRuns(5);
-  const runs2 = cron2.nextRuns(5);
+  const runs1 = cron1.nextRuns(count);
+  const runs2 = cron2.nextRuns(count);
 
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < count; i++) {
     assertEquals(
       runs1[i].getTime(),
       runs2[i].getTime(),
