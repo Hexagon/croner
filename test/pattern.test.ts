@@ -1,21 +1,44 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
 import { Cron } from "../src/croner.ts";
+import { shouldNotThrow, shouldThrow } from "./utils.ts";
 
-test("Stepping without asterisk should not throw with sloppyRanges option", function () {
-  let scheduler = new Cron("/3 * * * * *", { sloppyRanges: true });
-  scheduler.nextRun();
-});
+shouldNotThrow([
+  [
+    "Stepping without asterisk should not throw with sloppyRanges option",
+    () => new Cron("/3 * * * * *", { sloppyRanges: true }).nextRun(),
+  ],
+  ["Clean 6 part pattern should not throw", () => new Cron("* * * * * *").nextRun()],
+  ["Clean 5 part pattern should not throw", () => new Cron("* * * * *").nextRun()],
+  //@ts-ignore
+  ["String object pattern should not throw", () => new Cron(new String("* * * * * *")).nextRun()],
+]);
 
-test("Clean 6 part pattern should not throw", function () {
-  let scheduler = new Cron("* * * * * *");
-  scheduler.nextRun();
-});
+shouldThrow([
+  ["Short pattern should throw", () => new Cron("* * * *").nextRun()],
+  ["Letter in pattern should throw", () => new Cron("* a * * * *").nextRun()],
+  ["Letter combined with star in pattern should throw", () => new Cron("* *a * * * *").nextRun()],
+  ["Number combined with star in pattern should throw", () => new Cron("* *1 * * * *").nextRun()],
+  //@ts-ignore
+  ["Invalid data type of pattern should throw", () => new Cron(new Object()).nextRun()],
+]);
 
-test("Clean 5 part pattern should not throw", function () {
-  let scheduler = new Cron("* * * * *");
-  scheduler.nextRun();
-});
+shouldThrow(
+  [
+    ["W Modifier: Should throw when used in the minute field", () => new Cron("0 15W * * * *")],
+    ["W Modifier: Should throw when used in the day-of-week field", () => new Cron("0 0 * * * 2W")],
+  ],
+  TypeError,
+  "contains illegal characters",
+);
+
+shouldThrow(
+  [
+    ["W Modifier: Should throw when used with a range", () => new Cron("0 0 0 15W-20 * *")],
+  ],
+  TypeError,
+  "W is not allowed in a range",
+);
 
 test("Pattern should be returned by .getPattern() (0 0 0 * * *)", function () {
   let job = new Cron("0 0 0 * * *");
@@ -37,49 +60,7 @@ test("getPattern() should return pattern for regular cron pattern", function () 
   assertEquals(job.getPattern(), "*/5 * * * *");
 });
 
-test("String object pattern should not throw", function () {
-  //@ts-ignore
-  let scheduler = new Cron(new String("* * * * * *"));
-  scheduler.nextRun();
-});
-
-test("Short pattern should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* * * *");
-    scheduler.nextRun();
-  });
-});
-
 // 7-field pattern tests are now covered by OCPS 1.2 tests
-
-test("Letter in pattern should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* a * * * *");
-    scheduler.nextRun();
-  });
-});
-
-test("Letter combined with star in pattern should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* *a * * * *");
-    scheduler.nextRun();
-  });
-});
-
-test("Number combined with star in pattern should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* *1 * * * *");
-    scheduler.nextRun();
-  });
-});
-
-test("Invalid data type of pattern should throw", function () {
-  assertThrows(() => {
-    //@ts-ignore
-    let scheduler = new Cron(new Object());
-    scheduler.nextRun();
-  });
-});
 
 // Sunday as 0 or 7 tests are now covered by OCPS 1.0 tests
 
@@ -433,36 +414,6 @@ test("W Modifier: '31W' on a Sunday should run on Friday the 29th", function () 
   const scheduler = new Cron("0 0 0 31W 8 *", { timezone: "Etc/UTC" });
   const nextRun = scheduler.nextRun("2025-08-01T00:00:00Z");
   assertEquals(nextRun?.getUTCDate(), 29);
-});
-
-test("W Modifier: Should throw when used in the minute field", function () {
-  assertThrows(
-    () => {
-      new Cron("0 15W * * * *");
-    },
-    TypeError,
-    "contains illegal characters",
-  );
-});
-
-test("W Modifier: Should throw when used in the day-of-week field", function () {
-  assertThrows(
-    () => {
-      new Cron("0 0 * * * 2W");
-    },
-    TypeError,
-    "contains illegal characters",
-  );
-});
-
-test("W Modifier: Should throw when used with a range", function () {
-  assertThrows(
-    () => {
-      new Cron("0 0 0 15W-20 * *");
-    },
-    TypeError,
-    "W is not allowed in a range",
-  );
 });
 
 // Case-insensitivity tests for modifiers and aliases

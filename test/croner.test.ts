@@ -1,104 +1,53 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
 import { Cron, scheduledJobs } from "../src/croner.ts";
-import { sleep, timeout } from "./utils.ts";
+import { shouldNotThrow, shouldThrow, sleep, timeout } from "./utils.ts";
 
-test("new Cron(...) should not throw", function () {
-  let scheduler = new Cron("* * * * * *");
-  scheduler.nextRun();
-});
+shouldNotThrow([
+  ["new Cron(...) should not throw", () => new Cron("* * * * * *").nextRun()],
+  [
+    "Valid months should not throw",
+    () => new Cron("* * * * 1,2,3,4,5,6,7,8,9,10,11,12 *").nextRun(),
+  ],
+  [
+    "Options as second argument should not throw",
+    () => new Cron("* * * * * *", { maxRuns: 1 }).nextRun(),
+  ],
+  ["Valid weekdays should not throw", () => new Cron("* * * * * 0,1,2,3,4,5,6,7").nextRun()],
+]);
 
-test("Array passed as next date should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* * * * * *");
-    scheduler.nextRun([] as unknown as string);
-  });
-});
+shouldThrow([
+  [
+    "Array passed as next date should throw",
+    () => new Cron("* * * * * *").nextRun([] as unknown as string),
+  ],
+  ["Too high days should throw", () => new Cron("* * * 32 * *").nextRun()],
+  ["Too low days should throw", () => new Cron("* * * 0 * *").nextRun()],
+  [
+    "Text as second argument should throw",
+    () => new Cron("* * * * * *", "bogus" as unknown as Function, { maxRuns: 1 }).nextRun(),
+  ],
+  [
+    "Text as third argument should throw",
+    () => new Cron("* * * * * *", { maxRuns: 1 }, "bogus" as unknown as Function).nextRun(),
+  ],
+  ["Too high months should throw", () => new Cron("* * * * 7-13 *").nextRun()],
+  ["Too low months should throw", () => new Cron("* * * * 0-3 *").nextRun()],
+  ["Too high weekday should throw", () => new Cron("* * * * * 8").nextRun()],
+  ["Too low weekday should throw", () => new Cron("* * * * * -1").nextRun()],
+  ["Too high hours minute should throw", () => new Cron("* * 0,23,24 * * *").nextRun()],
+  [
+    "Invalid date should throw",
+    () => new Cron("15 9 * * mon", { domAndDow: false }).nextRun(new Date("pizza")),
+  ],
+]);
 
 // Impossible date tests (Feb 31, etc.) are now in impossible-patterns.test.ts
-
-test("Too high days should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* * * 32 * *");
-    scheduler.nextRun();
-  });
-});
-
-test("Too low days should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* * * 0 * *");
-    scheduler.nextRun();
-  });
-});
-
-test("Valid months should not throw", function () {
-  let scheduler = new Cron("* * * * 1,2,3,4,5,6,7,8,9,10,11,12 *");
-  scheduler.nextRun();
-});
-
-test("Options as second argument should not throw", function () {
-  let scheduler = new Cron("* * * * * *", { maxRuns: 1 });
-  scheduler.nextRun();
-});
 
 test("Options as third argument should not throw", function () {
   let scheduler = new Cron("* * * * * *", () => {}, { maxRuns: 1 });
   scheduler.nextRun();
   scheduler.stop();
-});
-
-test("Text as second argument should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* * * * * *", "bogus" as unknown as Function, { maxRuns: 1 });
-    scheduler.nextRun();
-  });
-});
-
-test("Text as third argument should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* * * * * *", { maxRuns: 1 }, "bogus" as unknown as Function);
-    scheduler.nextRun();
-  });
-});
-
-test("Too high months should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* * * * 7-13 *");
-    scheduler.nextRun();
-  });
-});
-
-test("Too low months should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* * * * 0-3 *");
-    scheduler.nextRun();
-  });
-});
-
-test("Valid weekdays should not throw", function () {
-  let scheduler = new Cron("* * * * * 0,1,2,3,4,5,6,7");
-  scheduler.nextRun();
-});
-
-test("Too high weekday should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* * * * * 8");
-    scheduler.nextRun();
-  });
-});
-
-test("Too low weekday should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* * * * * -1");
-    scheduler.nextRun();
-  });
-});
-
-test("Too high hours minute should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("* * 0,23,24 * * *");
-    scheduler.nextRun();
-  });
 });
 
 test(
@@ -732,12 +681,6 @@ test("Weekday pattern should return correct alone (legacy mode)", function () {
   assertEquals(nextRuns[2].getDate(), 21);
   assertEquals(nextRuns[2].getHours(), 9);
   assertEquals(nextRuns[2].getMinutes(), 15);
-});
-
-test("Invalid date should throw", function () {
-  assertThrows(() => {
-    new Cron("15 9 * * mon", { domAndDow: false }).nextRun(new Date("pizza"));
-  });
 });
 
 test("Specific date should not create infinite loop (legacy mode)", function () {

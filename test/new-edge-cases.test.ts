@@ -8,6 +8,7 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
 import { Cron, CronDate } from "../src/croner.ts";
+import { shouldThrow } from "./utils.ts";
 
 /**
  * Year field edge cases
@@ -246,17 +247,18 @@ test("Interval of 1 day (86400 seconds) should work", function () {
 /**
  * Pattern validation edge cases
  */
-test("Empty pattern should throw", function () {
-  assertThrows(() => {
-    new Cron("");
-  });
-});
-
-test("Whitespace-only pattern should throw", function () {
-  assertThrows(() => {
-    new Cron("   ");
-  });
-});
+shouldThrow([
+  ["Empty pattern should throw", () => new Cron("")],
+  ["Whitespace-only pattern should throw", () => new Cron("   ")],
+  [
+    "UTC offset out of bounds (>870) should throw",
+    () => new Cron("0 0 12 * * *", { utcOffset: 900 }),
+  ],
+  [
+    "UTC offset out of bounds (<-870) should throw",
+    () => new Cron("0 0 12 * * *", { utcOffset: -900 }),
+  ],
+]);
 
 /**
  * UTC offset edge cases
@@ -269,18 +271,6 @@ test("Maximum valid positive UTC offset (870 minutes = +14:30) should work", fun
 test("Maximum valid negative UTC offset (-870 minutes = -14:30) should work", function () {
   const cron = new Cron("0 0 12 * * *", { utcOffset: -870 });
   assert(cron.nextRun() !== null);
-});
-
-test("UTC offset out of bounds (>870) should throw", function () {
-  assertThrows(() => {
-    new Cron("0 0 12 * * *", { utcOffset: 900 });
-  });
-});
-
-test("UTC offset out of bounds (<-870) should throw", function () {
-  assertThrows(() => {
-    new Cron("0 0 12 * * *", { utcOffset: -900 });
-  });
 });
 
 /**

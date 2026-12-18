@@ -1,6 +1,7 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
 import { Cron } from "../src/croner.ts";
+import { shouldThrow } from "./utils.ts";
 
 // Tests for strict range parsing as used by vixie cron and cronie
 // According to OCPS requirements, patterns like */10 and 0-59/10 are allowed,
@@ -34,95 +35,46 @@ test("Strict range parsing: 30-50/10 should be allowed", function () {
   assertEquals(nextRuns[2].getSeconds(), 50);
 });
 
-test("Strict range parsing: /10 (missing prefix) should be disallowed", function () {
-  assertThrows(
-    () => {
-      new Cron("* /10 * * * *");
-    },
-    TypeError,
-    "missing prefix",
-  );
-});
+shouldThrow(
+  [
+    [
+      "Strict range parsing: /10 (missing prefix) should be disallowed",
+      () => new Cron("* /10 * * * *"),
+    ],
+  ],
+  TypeError,
+  "missing prefix",
+);
 
-test("Strict range parsing: 0/10 should be disallowed", function () {
-  assertThrows(
-    () => {
-      new Cron("0/10 * * * * *");
-    },
-    TypeError,
-    "stepping with numeric prefix",
-  );
-});
-
-test("Strict range parsing: 30/30 should be disallowed", function () {
-  assertThrows(
-    () => {
-      new Cron("30/30 * * * * *");
-    },
-    TypeError,
-    "stepping with numeric prefix",
-  );
-});
-
-test("Strict range parsing: 5/5 should be disallowed", function () {
-  assertThrows(
-    () => {
-      new Cron("5/5 * * * * *");
-    },
-    TypeError,
-    "stepping with numeric prefix",
-  );
-});
-
-test("Strict range parsing: 0/10 in minutes field should be disallowed", function () {
-  assertThrows(
-    () => {
-      new Cron("* 0/10 * * * *");
-    },
-    TypeError,
-    "stepping with numeric prefix",
-  );
-});
-
-test("Strict range parsing: 12/6 in hours field should be disallowed", function () {
-  assertThrows(
-    () => {
-      new Cron("* * 12/6 * * *");
-    },
-    TypeError,
-    "stepping with numeric prefix",
-  );
-});
-
-test("Strict range parsing: 5/2 in days field should be disallowed", function () {
-  assertThrows(
-    () => {
-      new Cron("* * * 5/2 * *");
-    },
-    TypeError,
-    "stepping with numeric prefix",
-  );
-});
-
-test("Strict range parsing: 3/3 in months field should be disallowed", function () {
-  assertThrows(
-    () => {
-      new Cron("* * * * 3/3 *");
-    },
-    TypeError,
-    "stepping with numeric prefix",
-  );
-});
-
-test("Strict range parsing: 2/2 in day-of-week field should be disallowed", function () {
-  assertThrows(
-    () => {
-      new Cron("* * * * * 2/2");
-    },
-    TypeError,
-    "stepping with numeric prefix",
-  );
-});
+shouldThrow(
+  [
+    ["Strict range parsing: 0/10 should be disallowed", () => new Cron("0/10 * * * * *")],
+    ["Strict range parsing: 30/30 should be disallowed", () => new Cron("30/30 * * * * *")],
+    ["Strict range parsing: 5/5 should be disallowed", () => new Cron("5/5 * * * * *")],
+    [
+      "Strict range parsing: 0/10 in minutes field should be disallowed",
+      () => new Cron("* 0/10 * * * *"),
+    ],
+    [
+      "Strict range parsing: 12/6 in hours field should be disallowed",
+      () => new Cron("* * 12/6 * * *"),
+    ],
+    [
+      "Strict range parsing: 5/2 in days field should be disallowed",
+      () => new Cron("* * * 5/2 * *"),
+    ],
+    [
+      "Strict range parsing: 3/3 in months field should be disallowed",
+      () => new Cron("* * * * 3/3 *"),
+    ],
+    [
+      "Strict range parsing: 2/2 in day-of-week field should be disallowed",
+      () => new Cron("* * * * * 2/2"),
+    ],
+  ],
+  TypeError,
+  "stepping with numeric prefix",
+);
 
 test("Strict range parsing: */15 in all time fields should be allowed", function () {
   let scheduler = new Cron("*/15 */15 */3 * * *");

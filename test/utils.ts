@@ -1,3 +1,6 @@
+import { assertThrows } from "@std/assert";
+import { test } from "@cross/test";
+
 // Convenience function for asynchronous testing
 export function timeout(timeoutMs: number, fn: Function) {
   return () => {
@@ -16,4 +19,28 @@ export function timeout(timeoutMs: number, fn: Function) {
 
 export function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Table-driven variants of common one-line tests. Each row is still its own test, with its own
+// name. The error class and messages apply to every row in the call, as in assertThrows.
+// deno-lint-ignore no-explicit-any
+type ErrorClass = new (...args: any[]) => Error;
+type Case = [name: string, fn: () => unknown];
+
+export function shouldThrow(
+  cases: Case[],
+  errorClass?: ErrorClass,
+  msgIncludes?: string,
+  msg?: string,
+): void {
+  for (const [name, fn] of cases) {
+    test(name, () => {
+      if (errorClass) assertThrows(fn, errorClass, msgIncludes, msg);
+      else assertThrows(fn, msg);
+    });
+  }
+}
+
+export function shouldNotThrow(cases: Case[]): void {
+  for (const [name, fn] of cases) test(name, () => void fn());
 }

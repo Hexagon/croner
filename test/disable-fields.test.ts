@@ -1,6 +1,7 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
 import { Cron } from "../src/croner.ts";
+import { shouldThrow } from "./utils.ts";
 
 // Tests for mode option - 5-part mode
 test("5-part mode should force seconds to 0", function () {
@@ -200,78 +201,71 @@ test("6-part mode with specific day pattern", function () {
   assertEquals(nextRuns[0].getDate(), 1);
 });
 
-// Validation tests
-test("invalid mode should throw", function () {
-  assertThrows(
-    () => {
-      // @ts-expect-error - Testing invalid mode
-      new Cron("* * * * * *", { mode: "invalid" });
-    },
-    Error,
-    "mode must be one of",
-  );
-});
+shouldThrow(
+  [
+    // Validation tests
+    // @ts-expect-error - Testing invalid mode
+    ["invalid mode should throw", () => new Cron("* * * * * *", { mode: "invalid" })],
+  ],
+  Error,
+  "mode must be one of",
+);
 
-// Mode enforcement tests
-test("5-part mode should reject 6-part pattern", function () {
-  assertThrows(
-    () => {
-      new Cron("0 0 * * * *", { mode: "5-part" });
-    },
-    TypeError,
-    "mode '5-part' requires exactly 5 parts",
-  );
-});
+shouldThrow(
+  [
+    // Mode enforcement tests
+    ["5-part mode should reject 6-part pattern", () => new Cron("0 0 * * * *", { mode: "5-part" })],
+    [
+      "5-part mode should reject 7-part pattern",
+      () => new Cron("0 0 0 * * * 2025", { mode: "5-part" }),
+    ],
+  ],
+  TypeError,
+  "mode '5-part' requires exactly 5 parts",
+);
 
-test("5-part mode should reject 7-part pattern", function () {
-  assertThrows(
-    () => {
-      new Cron("0 0 0 * * * 2025", { mode: "5-part" });
-    },
-    TypeError,
-    "mode '5-part' requires exactly 5 parts",
-  );
-});
+shouldThrow(
+  [
+    ["6-part mode should reject 5-part pattern", () => new Cron("0 * * * *", { mode: "6-part" })],
+    [
+      "6-part mode should reject 7-part pattern",
+      () => new Cron("0 0 0 * * * 2025", { mode: "6-part" }),
+    ],
+  ],
+  TypeError,
+  "mode '6-part' requires exactly 6 parts",
+);
 
-test("6-part mode should reject 5-part pattern", function () {
-  assertThrows(
-    () => {
-      new Cron("0 * * * *", { mode: "6-part" });
-    },
-    TypeError,
-    "mode '6-part' requires exactly 6 parts",
-  );
-});
+shouldThrow(
+  [
+    ["7-part mode should reject 5-part pattern", () => new Cron("0 * * * *", { mode: "7-part" })],
+    ["7-part mode should reject 6-part pattern", () => new Cron("0 0 * * * *", { mode: "7-part" })],
+  ],
+  TypeError,
+  "mode '7-part' requires exactly 7 parts",
+);
 
-test("6-part mode should reject 7-part pattern", function () {
-  assertThrows(
-    () => {
-      new Cron("0 0 0 * * * 2025", { mode: "6-part" });
-    },
-    TypeError,
-    "mode '6-part' requires exactly 6 parts",
-  );
-});
+shouldThrow(
+  [
+    [
+      "5-or-6-parts mode should reject 7-part pattern",
+      () => new Cron("0 0 0 * * * 2025", { mode: "5-or-6-parts" }),
+    ],
+  ],
+  TypeError,
+  "mode '5-or-6-parts' requires exactly 5 or 6 parts",
+);
 
-test("7-part mode should reject 5-part pattern", function () {
-  assertThrows(
-    () => {
-      new Cron("0 * * * *", { mode: "7-part" });
-    },
-    TypeError,
-    "mode '7-part' requires exactly 7 parts",
-  );
-});
-
-test("7-part mode should reject 6-part pattern", function () {
-  assertThrows(
-    () => {
-      new Cron("0 0 * * * *", { mode: "7-part" });
-    },
-    TypeError,
-    "mode '7-part' requires exactly 7 parts",
-  );
-});
+shouldThrow(
+  [
+    [
+      "6-or-7-parts mode should reject 5-part pattern",
+      () => new Cron("0 * * * *", { mode: "6-or-7-parts" }),
+    ],
+  ],
+  TypeError,
+  "mode '6-or-7-parts' requires exactly 6 or 7 parts",
+);
 
 test("auto mode should accept 5-part pattern", function () {
   const scheduler = new Cron("0 * * * *", { mode: "auto" });
@@ -312,16 +306,6 @@ test("5-or-6-parts mode should accept 6-part pattern", function () {
   assertEquals(nextRuns[0] !== null, true);
 });
 
-test("5-or-6-parts mode should reject 7-part pattern", function () {
-  assertThrows(
-    () => {
-      new Cron("0 0 0 * * * 2025", { mode: "5-or-6-parts" });
-    },
-    TypeError,
-    "mode '5-or-6-parts' requires exactly 5 or 6 parts",
-  );
-});
-
 test("5-or-6-parts mode should wildcard years for both 5 and 6 part patterns", function () {
   const scheduler5 = new Cron("0 * * * *", { mode: "5-or-6-parts" });
   const scheduler6 = new Cron("0 0 * * * *", { mode: "5-or-6-parts" });
@@ -353,16 +337,6 @@ test("6-or-7-parts mode should accept 7-part pattern", function () {
   assertEquals(nextRuns[0].getSeconds(), 30);
   assertEquals(nextRuns[0].getFullYear(), 2025);
   assertEquals(nextRuns[1].getFullYear(), 2025);
-});
-
-test("6-or-7-parts mode should reject 5-part pattern", function () {
-  assertThrows(
-    () => {
-      new Cron("0 * * * *", { mode: "6-or-7-parts" });
-    },
-    TypeError,
-    "mode '6-or-7-parts' requires exactly 6 or 7 parts",
-  );
 });
 
 test("6-or-7-parts mode with 6-part should wildcard years", function () {

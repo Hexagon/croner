@@ -10,6 +10,7 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
 import { Cron } from "../src/croner.ts";
+import { shouldThrow } from "./utils.ts";
 
 // Section 4.1: Pattern Format - Five Fields
 test("OCPS 1.0: Should accept 5-field pattern with leading/trailing whitespace", function () {
@@ -194,48 +195,16 @@ test("OCPS 1.0: A day field whose first list item is * is unrestricted", functio
   assertEquals(runs("0 12 1 * MON,*"), everyDay);
 });
 
-// Section 6.2: Error Handling
-test("OCPS 1.0: Should reject out-of-range minute value", function () {
-  assertThrows(() => {
-    new Cron("60 * * * *");
-  });
-});
-
-test("OCPS 1.0: Should reject out-of-range hour value", function () {
-  assertThrows(() => {
-    new Cron("0 24 * * *");
-  });
-});
-
-test("OCPS 1.0: Should reject out-of-range day of month value", function () {
-  assertThrows(() => {
-    new Cron("0 0 32 * *");
-  });
-});
-
-test("OCPS 1.0: Should reject out-of-range month value", function () {
-  assertThrows(() => {
-    new Cron("0 0 1 13 *");
-  });
-});
-
-test("OCPS 1.0: Should reject out-of-range day of week value", function () {
-  assertThrows(() => {
-    new Cron("0 0 * * 8");
-  });
-});
-
-test("OCPS 1.0: Should reject invalid range (start > end)", function () {
-  assertThrows(() => {
-    new Cron("0 17-9 * * *");
-  });
-});
-
-test("OCPS 1.0: Should reject step value of 0", function () {
-  assertThrows(() => {
-    new Cron("0 */0 * * *");
-  });
-});
+shouldThrow([
+  // Section 6.2: Error Handling
+  ["OCPS 1.0: Should reject out-of-range minute value", () => new Cron("60 * * * *")],
+  ["OCPS 1.0: Should reject out-of-range hour value", () => new Cron("0 24 * * *")],
+  ["OCPS 1.0: Should reject out-of-range day of month value", () => new Cron("0 0 32 * *")],
+  ["OCPS 1.0: Should reject out-of-range month value", () => new Cron("0 0 1 13 *")],
+  ["OCPS 1.0: Should reject out-of-range day of week value", () => new Cron("0 0 * * 8")],
+  ["OCPS 1.0: Should reject invalid range (start > end)", () => new Cron("0 17-9 * * *")],
+  ["OCPS 1.0: Should reject step value of 0", () => new Cron("0 */0 * * *")],
+]);
 
 test("OCPS 1.0: Should accept impossible date combinations without parsing error", function () {
   // February 31st is impossible but should parse

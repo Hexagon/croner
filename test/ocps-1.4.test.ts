@@ -10,6 +10,7 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
 import { Cron, CronDate } from "../src/croner.ts";
+import { shouldThrow } from "./utils.ts";
 
 // Section 4.1: Logical Combination of Date Fields
 test("OCPS 1.4: + modifier should enforce AND logic", function () {
@@ -46,28 +47,42 @@ test("OCPS 1.4: + modifier should work with day ranges", function () {
   }
 });
 
-test("OCPS 1.4: + modifier in non-day-of-week field should throw", function () {
-  // + modifier is only valid in day-of-week field
-  assertThrows(
-    () => {
-      new Cron("0 +12 * * *");
-    },
-    TypeError,
-    undefined,
-    "+ modifier should only work in day-of-week field",
-  );
-});
+shouldThrow(
+  [
+    // + modifier is only valid in day-of-week field
+    ["OCPS 1.4: + modifier in non-day-of-week field should throw", () => new Cron("0 +12 * * *")],
+  ],
+  TypeError,
+  undefined,
+  "+ modifier should only work in day-of-week field",
+);
 
-test("OCPS 1.4: + without following value should throw", function () {
-  assertThrows(
-    () => {
-      new Cron("0 12 1 * +");
-    },
-    TypeError,
-    undefined,
-    "+ must be followed by a value",
-  );
-});
+shouldThrow(
+  [
+    ["OCPS 1.4: + without following value should throw", () => new Cron("0 12 1 * +")],
+  ],
+  TypeError,
+  undefined,
+  "+ must be followed by a value",
+);
+
+shouldThrow(
+  [
+    ["OCPS 1.4: Year 0 should not be supported", () => new Cron("0 0 0 1 1 * 0")],
+  ],
+  RangeError,
+  undefined,
+  "Year 0 should not be accepted",
+);
+
+shouldThrow(
+  [
+    ["OCPS 1.4: Year 10000 should not be supported", () => new Cron("0 0 0 1 1 * 10000")],
+  ],
+  RangeError,
+  undefined,
+  "Year 10000 should not be accepted",
+);
 
 // Section 4.2: ? Character Definition
 // Note: Comprehensive ? character tests are in question-mark.test.ts
@@ -161,28 +176,6 @@ test("OCPS 1.4: Runs after year 2999 are found without a year field", function (
       pattern,
     );
   }
-});
-
-test("OCPS 1.4: Year 0 should not be supported", function () {
-  assertThrows(
-    () => {
-      new Cron("0 0 0 1 1 * 0");
-    },
-    RangeError,
-    undefined,
-    "Year 0 should not be accepted",
-  );
-});
-
-test("OCPS 1.4: Year 10000 should not be supported", function () {
-  assertThrows(
-    () => {
-      new Cron("0 0 0 1 1 * 10000");
-    },
-    RangeError,
-    undefined,
-    "Year 10000 should not be accepted",
-  );
 });
 
 test("OCPS 1.4: Year search should not infinite loop", function () {
