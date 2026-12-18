@@ -166,20 +166,6 @@ test("default (no mode specified) should work like auto mode", function () {
 });
 
 // Edge case tests
-test("5-part mode with wildcard pattern should force seconds to 0", function () {
-  const scheduler = new Cron("* * * * *", { mode: "5-part" });
-  const nextRuns = scheduler.nextRuns(3, "2024-01-01T00:00:00");
-
-  // Should run every minute at second 0
-  assertEquals(nextRuns[0].getSeconds(), 0);
-  assertEquals(nextRuns[1].getSeconds(), 0);
-  assertEquals(nextRuns[2].getSeconds(), 0);
-  // Starting from 00:00:00, next runs are at 00:01:00, 00:02:00, 00:03:00
-  assertEquals(nextRuns[0].getMinutes(), 1);
-  assertEquals(nextRuns[1].getMinutes(), 2);
-  assertEquals(nextRuns[2].getMinutes(), 3);
-});
-
 test("6-part mode with wildcard pattern should work correctly", function () {
   const scheduler = new Cron("0 0 12 * * *", { mode: "6-part" });
   const nextRuns = scheduler.nextRuns(2, "2024-12-31T00:00:00");

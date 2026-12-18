@@ -133,13 +133,9 @@ test("OCPS 1.1: @reboot should be recognized but throw error (unsupported in thi
 
 // Edge Cases
 test("OCPS 1.1: Nicknames should not be combined with other expressions", function () {
-  // This should be treated as invalid - nickname must be standalone
-  // Implementation note: This is implied by the spec saying nicknames "MUST NOT be combined"
-  // Current implementation replaces the nickname with the pattern, so this might actually work
-  // but the spec suggests it shouldn't. Testing what the current behavior is.
-  const cron = new Cron("@hourly");
-  const next = cron.nextRun();
-  assert(next !== null, "Nickname should create valid cron");
+  // A nickname MUST be standalone; anything after it makes the pattern invalid
+  assertThrows(() => new Cron("@hourly 5"));
+  assertThrows(() => new Cron("@daily * * *"));
 });
 
 test("OCPS 1.1: Unknown nickname should throw error", function () {

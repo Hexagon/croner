@@ -196,8 +196,8 @@ test("? character: should work with stepping", function () {
 });
 
 test("? character: should work with comma-separated values", function () {
-  const cron1 = new Cron("0 ?/15 * * * *");
-  const cron2 = new Cron("0 */15 * * * *");
+  const cron1 = new Cron("0 0,15,30 12 ? * *");
+  const cron2 = new Cron("0 0,15,30 12 * * *");
 
   const runs1 = cron1.nextRuns(5);
   const runs2 = cron2.nextRuns(5);

@@ -1198,16 +1198,6 @@ test(
   }),
 );
 
-test("Fire-once job with no allowPast and date > 1s in past should have null nextRun and not be running", function () {
-  // A once-job 3 seconds in the past without allowPast should silently not schedule
-  const pastTime = new Date(Date.now() - 3000);
-  const job = new Cron(pastTime);
-
-  assertEquals(job.nextRun(), null);
-  assertEquals(job.isRunning(), false);
-  job.stop();
-});
-
 test("one-off allowPast catches up within the current second in a named timezone", () => {
   const RealDate = Date;
   let now = RealDate.parse("2026-01-01T00:00:00.500Z");

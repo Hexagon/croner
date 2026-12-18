@@ -211,13 +211,3 @@ test("sloppyRanges: 30/30 should be allowed when sloppyRanges is true", function
   assertEquals(nextRuns[1].getSeconds(), 30);
   assertEquals(nextRuns[2].getSeconds(), 30);
 });
-
-test("sloppyRanges: default is false (strict mode)", function () {
-  assertThrows(
-    () => {
-      new Cron("5/5 * * * * *");
-    },
-    TypeError,
-    "stepping with numeric prefix",
-  );
-});

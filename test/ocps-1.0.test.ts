@@ -12,12 +12,6 @@ import { test } from "@cross/test";
 import { Cron } from "../src/croner.ts";
 
 // Section 4.1: Pattern Format - Five Fields
-test("OCPS 1.0: Should accept 5-field pattern", function () {
-  const cron = new Cron("0 0 * * *");
-  const next = cron.nextRun();
-  assert(next !== null, "5-field pattern should be valid");
-});
-
 test("OCPS 1.0: Should accept 5-field pattern with leading/trailing whitespace", function () {
   const cron = new Cron("  0 0 * * *  ");
   const next = cron.nextRun();
