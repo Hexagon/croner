@@ -23,6 +23,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   minutes was "At every 21 minutes." although the job runs at minutes 0, 21 and 42, so the gap
   from :42 to the next :00 is 18 minutes. Such steps for seconds, minutes, hours and months now
   list the values, "At minute 0, 21, and 42 past every hour." (#529).
+- With `startAt` and `interval`, `nextRun(date)`, `nextRuns(n, date)`, `msToNext(date)` and
+  `enumerate(date)` counted the interval from the given date, as if it were a run, and returned
+  times the job never runs at: with runs at 01:00, 03:00 and 05:00, `nextRun()` from 02:00 gave
+  04:00. They now count from the last run on the `startAt` grid at or before the date, as the
+  scheduler does, and give 03:00. Without `startAt` nothing changes (#527, #534).
 
 ## [11.2.0] - 2026-12-17
 
