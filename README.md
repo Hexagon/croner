@@ -129,6 +129,9 @@ job.getOnce(); 		// Returns the original run-once date (Date or null)
 job.describe(); 	// Describes the pattern in words, e.g. "At 12:00, on Monday." Pass `swedish` or your own phrases for another language.
 ```
 
+> [!NOTE]
+> With the `interval` option and no `startAt`, `startFromDate` counts as the previous run: the next run is at least `interval` seconds after it. `nextRun(job.currentRun())` gives the run after the last one, while `nextRun(new Date())` gives the first match at least `interval` seconds from now, not the first match from now. With `startAt` as well, the runs are counted from `startAt`, and `startFromDate` gives the first of them after the date.
+
 #### Control functions
 
 ```javascript
@@ -167,7 +170,7 @@ When the error is about one field, `field` names it (`second`, `minute`, `hour`,
 | timezone     | undefined      | String         | Timezone in Europe/Stockholm format   |
 | startAt      | undefined      | String\|Date   | Date, or ISO 8601 formatted datetime (2021-10-17T23:43:00)<br>in local time (according to the timezone or utcOffset option if passed). Inclusive, a run exactly at startAt is included (except when `interval` is set) |
 | stopAt       | undefined      | String\|Date   | Date, or ISO 8601 formatted datetime (2021-10-17T23:43:00)<br>in local time (according to the timezone or utcOffset option if passed). Exclusive, a run exactly at stopAt is not included |
-| interval     | 0              | Number         | Minimum number of seconds between triggers. |
+| interval     | 0              | Number         | Minimum number of seconds between triggers. Without `startAt`, a date passed to `nextRun()`, `nextRuns()`, `msToNext()` or `enumerate()` counts as the previous run, see [Status](#status). |
 | paused       | false          | Boolean        | If the job should be paused from start. |
 | context      | undefined      | Any            | Passed as the second parameter to triggered function |
 | domAndDow    | false          | boolean        | Combine day-of-month and day-of-week using true = AND, false = OR (default) |
