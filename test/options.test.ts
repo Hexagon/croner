@@ -425,6 +425,39 @@ test("Valid interval starting in the past should continue from the last run foun
   }
 });
 
+test("nextRun() and msToNext() count the interval from the last run", async function () {
+  const RealDate = Date;
+  let now = RealDate.parse("2026-03-07T12:00:00.000Z");
+  globalThis.Date = new Proxy(RealDate, {
+    construct(target, args, newTarget) {
+      return Reflect.construct(target, args.length === 0 ? [now] : args, newTarget);
+    },
+    get(target, property, receiver) {
+      return property === "now" ? () => now : Reflect.get(target, property, receiver);
+    },
+  }) as DateConstructor;
+
+  try {
+    const job = new Cron("* * * * * *", { timezone: "UTC", interval: 5 });
+    await job.trigger();
+
+    // The run is at 12:00:05, five seconds after the last one, wherever in between we ask
+    for (const elapsed of [0, 2_000, 4_000]) {
+      now = RealDate.parse("2026-03-07T12:00:00.000Z") + elapsed;
+      assertEquals(job.nextRun()?.toISOString(), "2026-03-07T12:00:05.000Z", `${elapsed} ms`);
+      assertEquals(job.msToNext(), 5_000 - elapsed, `${elapsed} ms`);
+      assertEquals(job.nextRuns(1), [job.nextRun()], `${elapsed} ms`);
+    }
+
+    // Once that time has passed, as when the job is paused, the interval counts from now, as the
+    // scheduler does
+    now = RealDate.parse("2026-03-07T12:00:12.000Z");
+    assertEquals(job.nextRun()?.toISOString(), "2026-03-07T12:00:17.000Z");
+  } finally {
+    globalThis.Date = RealDate;
+  }
+});
+
 for (const pattern of ["0 0 0 1 1 * 2020", "0 0 0 29 2 * 2021"]) {
   test(`Exhausted interval with startAt should return no runs: ${pattern}`, function () {
     const scheduler = new Cron(pattern, {
