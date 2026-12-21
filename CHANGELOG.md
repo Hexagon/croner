@@ -33,6 +33,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the job runs at, and `msToNext()` never went below the interval: with `interval: 5` and a run at
   12:00:00, `nextRun()` at 12:00:02 gave 12:00:07 while the job ran at 12:00:05, and `nextRuns(1)`
   gave 12:00:05. They now count from the last run, as the scheduler does.
+- `nextRuns(n)` without a date started from the last run instead of from now, so after a pause
+  or a long run with `protect` it listed times that had already passed: a job that runs every minute
+  and last ran at 12:00 gave 12:01, 12:02 and 12:03 at 12:30, while `nextRun()` gave 12:31. It now
+  starts from now, like `nextRun()` and `enumerate()`.
 
 ### Documentation
 

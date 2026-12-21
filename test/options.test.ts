@@ -458,6 +458,37 @@ test("nextRun() and msToNext() count the interval from the last run", async func
   }
 });
 
+test("nextRuns() without a date starts from now, not from the last run", async function () {
+  const RealDate = Date;
+  let now = RealDate.parse("2026-03-07T12:00:00.000Z");
+  globalThis.Date = new Proxy(RealDate, {
+    construct(target, args, newTarget) {
+      return Reflect.construct(target, args.length === 0 ? [now] : args, newTarget);
+    },
+    get(target, property, receiver) {
+      return property === "now" ? () => now : Reflect.get(target, property, receiver);
+    },
+  }) as DateConstructor;
+
+  try {
+    for (const interval of [0, 120]) {
+      now = RealDate.parse("2026-03-07T12:00:00.000Z");
+      const job = new Cron("0 * * * * *", { timezone: "UTC", interval });
+      await job.trigger();
+
+      // The last run was half an hour ago, as when the job has been paused
+      now = RealDate.parse("2026-03-07T12:30:20.000Z");
+      const runs = job.nextRuns(3);
+      assertEquals(runs[0], job.nextRun(), `interval ${interval}`);
+      const iterator = job.enumerate();
+      assertEquals(runs, [1, 2, 3].map(() => iterator.next().value), `interval ${interval}`);
+      assertEquals(runs[0] > new RealDate(now), true, `interval ${interval}`);
+    }
+  } finally {
+    globalThis.Date = RealDate;
+  }
+});
+
 for (const pattern of ["0 0 0 1 1 * 2020", "0 0 0 29 2 * 2021"]) {
   test(`Exhausted interval with startAt should return no runs: ${pattern}`, function () {
     const scheduler = new Cron(pattern, {
