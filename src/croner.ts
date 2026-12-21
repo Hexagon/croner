@@ -391,8 +391,8 @@ class Cron<T = undefined> {
     if (this._states.maxRuns !== undefined && n > this._states.maxRuns) {
       n = this._states.maxRuns;
     }
-    const startingDate = previous || this._states.currentRun || undefined;
-    return this._enumerateRuns(n, startingDate, "next", !!previous);
+    // Without a date, start from now like nextRun(), which counts the interval from the last run
+    return this._enumerateRuns(n, previous || undefined, "next", !!previous);
   }
 
   /**
