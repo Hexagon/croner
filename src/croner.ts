@@ -144,6 +144,10 @@ class Cron<T = undefined> {
    */
   private _startAtRoundingMs = 0;
   /**
+   * How far stopAt was moved forward to a whole second, in milliseconds, see _startAtRoundingMs
+   */
+  private _stopAtRoundingMs = 0;
+  /**
    * The last run before now that _calculatePreviousRun found for startAt and interval
    */
   private _lastIntervalRun: { startAtMs: number; run: CronDate<T> } | undefined;
@@ -236,6 +240,14 @@ class Cron<T = undefined> {
   }
 
   /**
+   * Whether a one-off run is at or after stopAt, which is exclusive. Compared with stopAt as
+   * given, see _isBeforeStartAt.
+   */
+  private _isAtOrAfterStopAt(onceMs: number, stopAt: CronDate<T> | undefined): boolean {
+    return !!stopAt && onceMs >= stopAt.getTime() - this._stopAtRoundingMs;
+  }
+
+  /**
    * Check a pattern without creating a job. The pattern string and options are read as `new Cron()`
    * reads them, so a string with a `:` is an ISO 8601 date. The timezone is checked too, which
    * `new Cron()` only does at the first run. Never throws, and leaves `scheduledJobs` as it is.
@@ -304,10 +316,14 @@ class Cron<T = undefined> {
 
     this.name = options?.name;
     const startAtIn = options?.startAt;
+    const stopAtIn = options?.stopAt;
     this.options = CronOptionsHandler<T>(options);
     if (startAtIn && this._startAt) {
       this._startAtRoundingMs = this._startAt.getTime() -
         new CronDate<T>(startAtIn, this.getTz()).getTime();
+    }
+    if (stopAtIn && this._stopAt) {
+      this._stopAtRoundingMs = this._stopAt.getTime() - this._toMs(stopAtIn);
     }
 
     // Check if we got a date, or a pattern supplied as first argument
@@ -845,7 +861,7 @@ class Cron<T = undefined> {
       const onceMs = onceRun.getTime();
       const pastMs = referenceMs - onceMs;
       if (
-        this._isBeforeStartAt(onceMs, startAt) ||
+        this._isBeforeStartAt(onceMs, startAt) || this._isAtOrAfterStopAt(onceMs, stopAt) ||
         (this._states.currentRun && onceMs <= this._states.currentRun.getTime()) ||
         (isEnumerating ? pastMs >= 0 : pastMs > 1000 && !this.options.allowPast)
       ) {
@@ -884,7 +900,8 @@ class Cron<T = undefined> {
     const onceRun = this._onceRun();
     if (onceRun) {
       const onceMs = onceRun.getTime();
-      return !this._isBeforeStartAt(onceMs, bounds.startAt) && onceMs < referenceMs
+      return !this._isBeforeStartAt(onceMs, bounds.startAt) &&
+          !this._isAtOrAfterStopAt(onceMs, bounds.stopAt) && onceMs < referenceMs
         ? onceRun
         : null;
     }

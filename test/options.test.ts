@@ -687,6 +687,24 @@ test("A one-off date in the same second as startAt runs unless it is before star
   }
 });
 
+test("A one-off date in the same second as stopAt runs only if it is before stopAt", function () {
+  const reference = new Date("2026-06-10T00:00:00Z");
+  const after = new Date("2026-06-11T00:00:00Z");
+  for (const tz of [{}, { utcOffset: 60 }]) {
+    for (const stopAt of ["2026-06-10T12:00:00.300Z", new Date("2026-06-10T12:00:00.300Z")]) {
+      const label = `${JSON.stringify(tz)} ${String(stopAt)}`;
+      const before = new Cron("2026-06-10T12:00:00.299Z", { ...tz, paused: true, stopAt });
+      assertEquals(before.nextRun(reference)?.toISOString(), "2026-06-10T12:00:00.299Z", label);
+      assertEquals(before.previousRuns(1, after).length, 1, label);
+      for (const once of ["2026-06-10T12:00:00.300Z", "2026-06-10T12:00:00.700Z"]) {
+        const stopped = new Cron(once, { ...tz, paused: true, stopAt });
+        assertEquals(stopped.nextRun(reference), null, `${label} ${once}`);
+        assertEquals(stopped.previousRuns(1, after), [], `${label} ${once}`);
+      }
+    }
+  }
+});
+
 test(
   "A job with startAt between two seconds does not run before startAt",
   //@ts-ignore

@@ -28,6 +28,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   times the job never runs at: with runs at 01:00, 03:00 and 05:00, `nextRun()` from 02:00 gave
   04:00. They now count from the last run on the `startAt` grid at or before the date, as the
   scheduler does, and give 03:00. Without `startAt` nothing changes (#527, #534).
+- A one-off date later in the same second as `stopAt` still ran, although `stopAt` is exclusive:
+  with `stopAt` at `12:00:00.300Z`, a job for `12:00:00.700Z` was returned by `nextRun()` and
+  `previousRuns()` and ran. A one-off date is now compared with `stopAt` as given, as it already
+  is with `startAt`.
 - With `interval` and no `startAt`, `nextRun()` and `msToNext()` without a date counted the
   interval from now instead of from the last run, so on a running job they gave a later time than
   the job runs at, and `msToNext()` never went below the interval: with `interval: 5` and a run at
