@@ -824,6 +824,17 @@ class Cron<T = undefined> {
           hasPreviousRun = false;
         }
       }
+    } else if (
+      !previousRun && this.options.interval && this._states.currentRun && !this._states.once
+    ) {
+      // Without a reference, the interval counts from the last run, as the scheduler does. If
+      // the run after it has passed, as when paused, the scheduler counts from now instead.
+      const lastRun = this._states.currentRun;
+      const nowMs = (now ?? new Date()).getTime();
+      const fromLastRun = lastRun.getTime() <= nowMs
+        ? this._findOccurrence(lastRun.getTime(), 1, true)
+        : null;
+      if (fromLastRun && fromLastRun.getTime() > nowMs) previousRun = lastRun;
     }
 
     // Search from the exact reference instant
