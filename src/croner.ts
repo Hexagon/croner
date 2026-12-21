@@ -152,6 +152,10 @@ class Cron<T = undefined> {
    */
   private _lastIntervalRun: { startAtMs: number; run: CronDate<T> } | undefined;
   /**
+   * The same for a start date given to nextRun() and the other methods
+   */
+  private _lastIntervalRunFromDate: { startAtMs: number; run: CronDate<T> } | undefined;
+  /**
    * Internal helper to get the timezone or UTC offset for date operations.
    * Reduces duplication of `this.options.timezone || this.options.utcOffset` throughout the codebase.
    *
@@ -815,7 +819,7 @@ class Cron<T = undefined> {
       // the interval from there, as the scheduler does
       const referenceMs = this._toMs(previousRun);
       if (referenceMs >= startAt.getTime()) {
-        const lastRun = this._calculatePreviousRun(startAt, new Date(referenceMs));
+        const lastRun = this._calculatePreviousRun(startAt, new Date(referenceMs), true);
         if (lastRun) {
           previousRun = lastRun;
           hasPreviousRun = true;
@@ -1078,18 +1082,32 @@ class Cron<T = undefined> {
    * would have been between startAt and now. Returns undefined if the first run, the first
    * match from startAt on, is still ahead.
    */
-  private _calculatePreviousRun(startAt: CronDate<T>, now?: Date): CronDate<T> | undefined {
+  private _calculatePreviousRun(
+    startAt: CronDate<T>,
+    now?: Date,
+    fromDate = false,
+  ): CronDate<T> | undefined {
     const nowMs = new CronDate<T>(now, this.getTz()).getTime();
     if (startAt.getTime() > nowMs) return undefined;
 
     // The runs since startAt are the same on every call, so continue from the last one found
     // instead of walking all of them again. Start over if it is after now, as when the clock
     // went back or an iterator searches from an earlier time
-    const found = this._lastIntervalRun;
-    let previous: CronDate<T> | null;
-    if (found && found.startAtMs === startAt.getTime() && found.run.getTime() <= nowMs) {
-      previous = found.run;
-    } else {
+    // A start date given to nextRun() and the other methods can also continue from the last run
+    // before now, but keeps its own cache, so that it does not move the scheduler back to startAt
+    let previous: CronDate<T> | null = null;
+    const caches = fromDate
+      ? [this._lastIntervalRunFromDate, this._lastIntervalRun]
+      : [this._lastIntervalRun];
+    for (const found of caches) {
+      if (
+        found && found.startAtMs === startAt.getTime() && found.run.getTime() <= nowMs &&
+        (!previous || found.run.getTime() > previous.getTime())
+      ) {
+        previous = found.run;
+      }
+    }
+    if (!previous) {
       // startAt is not a run unless the pattern matches it, so start from the first match, as
       // _next does while startAt is still ahead
       previous = this._findOccurrence(startAt.getTime() - 1000, 1);
@@ -1103,7 +1121,9 @@ class Cron<T = undefined> {
       if (next === null || next.getTime() > nowMs) break;
       previous = next;
     }
-    this._lastIntervalRun = { startAtMs: startAt.getTime(), run: previous };
+    const cache = { startAtMs: startAt.getTime(), run: previous };
+    if (fromDate) this._lastIntervalRunFromDate = cache;
+    else this._lastIntervalRun = cache;
     return previous;
   }
 }
