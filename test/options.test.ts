@@ -246,6 +246,23 @@ test("nextRun from a start date with startAt and interval does not depend on ear
   );
 });
 
+test("nextRun from a start date with startAt and interval leaves the scheduler's last run as it is", function () {
+  // The scheduler continues from the last run before now that it found, instead of walking all
+  // runs from startAt again. A search from a start date must not move that run.
+  const startAt = new Date(Date.now() - 3 * 86400 * 1000);
+  const job = new Cron("* * * * *", { interval: 300, startAt });
+  // deno-lint-ignore no-explicit-any
+  const lastRun = () => (job as any)._lastIntervalRun?.run.getTime();
+  const next = job.nextRun()?.getTime();
+  const before = lastRun();
+  assertEquals(typeof before, "number");
+  job.nextRun(new Date(Date.now() + 86400 * 1000));
+  job.nextRun(new Date(startAt.getTime() + 3600 * 1000));
+  job.nextRuns(3, new Date(Date.now() + 7200 * 1000));
+  assertEquals(lastRun(), before);
+  assertEquals(job.nextRun()?.getTime(), next);
+});
+
 test("nextRun from a start date stays on the startAt grid with interval across a DST change", function () {
   // Stockholm moves from 02:00 to 03:00 on 2026-03-29 (01:00 UTC). The interval counts elapsed
   // time, so the runs are 22:00, 00:00, 02:00 and 04:00 UTC
