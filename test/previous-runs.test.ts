@@ -94,6 +94,42 @@ test("previousRuns() should work with interval option", () => {
   assertEquals(runs[2].toISOString(), "2024-01-01T12:00:15.000Z");
 });
 
+test("previousRuns() with startAt and interval returns the runs counted from startAt", () => {
+  const options = { startAt: "2026-06-01T01:00:00Z", interval: 7200, utcOffset: 0 };
+  const job = new Cron("0 * * * *", options);
+  const iso = (runs: Date[]) => runs.map((run) => run.toISOString());
+
+  // Runs at 01:00, 03:00, 05:00, 07:00 ...
+  const runs = ["07", "05", "03", "01"].map((hour) => `2026-06-01T${hour}:00:00.000Z`);
+  assertEquals(iso(job.previousRuns(10, "2026-06-01T07:30:00Z")), runs);
+  assertEquals(iso(job.previousRuns(10, "2026-06-01T08:30:00Z")), runs);
+  // A run at the reference is not before it, and one earlier in the same second is
+  assertEquals(iso(job.previousRuns(10, "2026-06-01T07:00:00Z")), runs.slice(1));
+  assertEquals(iso(job.previousRuns(10, "2026-06-01T07:00:00.500Z")), runs);
+
+  // The result does not depend on earlier searches
+  assertEquals(iso(job.previousRuns(2, "2026-06-01T08:30:00Z")), runs.slice(0, 2));
+  assertEquals(iso(job.previousRuns(3, "2026-06-01T08:30:00Z")), runs.slice(0, 3));
+  assertEquals(iso(job.previousRuns(1, "2026-06-01T04:00:00Z")), runs.slice(2, 3));
+  assertEquals(job.nextRun("2026-06-01T04:00:00Z")?.toISOString(), runs[1]);
+  assertEquals(job.previousRuns(1, "2026-06-01T01:00:00Z"), []);
+  assertEquals(job.previousRuns(0, "2026-06-01T08:30:00Z"), []);
+
+  const stopped = new Cron("0 * * * *", { ...options, stopAt: "2026-06-01T05:00:00Z" });
+  assertEquals(iso(stopped.previousRuns(10, "2026-06-01T08:30:00Z")), runs.slice(2));
+});
+
+test("previousRuns() with startAt and interval mirrors nextRuns() across a DST change", () => {
+  // 02:00 to 03:00 repeats on 2026-10-25
+  const job = new Cron("*/20 * * * *", {
+    startAt: "2026-10-25T00:10:00",
+    interval: 3000,
+    timezone: "Europe/Stockholm",
+  });
+  const next = job.nextRuns(8, "2026-10-24T12:00:00");
+  assertEquals(job.previousRuns(8, new Date(next[7].getTime() + 1000)), next.reverse());
+});
+
 test("previousRuns() should work with day of month patterns", () => {
   // Run on the 1st and 15th of every month at noon
   const job = new Cron("0 12 1,15 * *", { utcOffset: 0 });
