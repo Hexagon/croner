@@ -735,6 +735,46 @@ test("A one-off date in the same second as startAt runs unless it is before star
   }
 });
 
+test("A one-off date in the same second as startAt is returned only once", function () {
+  const startAt = "2026-06-10T12:00:00.300Z";
+  for (const once of [startAt, "2026-06-10T12:00:00.700Z"]) {
+    const job = new Cron(once, { paused: true, startAt });
+    const before = new Date(Date.parse(once) - 1);
+    const after = new Date(Date.parse(once) + 1);
+
+    assertEquals(job.msToNext(before), 1);
+    assertEquals(job.nextRun(once), null);
+    assertEquals(job.msToNext(after), null);
+    assertEquals(job.nextRuns(3, before), [new Date(once)]);
+    assertEquals(job.previousRuns(3, after), [new Date(once)]);
+
+    const iterator = job.enumerate(before);
+    assertEquals(iterator.next().value, new Date(once));
+    assertEquals(iterator.peek(), null);
+    assertEquals(iterator.next().done, true);
+  }
+});
+
+test("A whole-second one-off run in a named timezone cannot precede startAt", function () {
+  const before = new Date("2026-06-10T11:59:59.999Z");
+  const after = new Date("2026-06-10T12:00:01.001Z");
+  for (const timezone of ["UTC", "Europe/Stockholm"]) {
+    const options = { timezone, paused: true, startAt: "2026-06-10T12:00:00.300Z" };
+    // Named zones run on whole seconds, so both dates would run at .000, before startAt.
+    for (const once of ["2026-06-10T12:00:00.299Z", "2026-06-10T12:00:00.700Z"]) {
+      const job = new Cron(once, options);
+      assertEquals(job.nextRuns(3, before), []);
+      assertEquals(job.previousRuns(3, after), []);
+      assertEquals(job.msToNext(before), null);
+      assertEquals(job.enumerate(before).next().done, true);
+    }
+    const next = new Date("2026-06-10T12:00:01Z");
+    const job = new Cron(next, options);
+    assertEquals(job.nextRuns(3, before), [next]);
+    assertEquals(job.previousRuns(3, after), [next]);
+  }
+});
+
 test("A one-off date in the same second as stopAt runs only if it is before stopAt", function () {
   const reference = new Date("2026-06-10T00:00:00Z");
   const after = new Date("2026-06-11T00:00:00Z");
