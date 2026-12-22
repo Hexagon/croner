@@ -735,6 +735,25 @@ test("A one-off date in the same second as startAt runs unless it is before star
   }
 });
 
+test("A one-off date in the same second as startAt is returned only once", function () {
+  const startAt = "2026-06-10T12:00:00.300Z";
+  for (const once of [startAt, "2026-06-10T12:00:00.700Z"]) {
+    const job = new Cron(once, { paused: true, startAt });
+    const before = new Date(Date.parse(once) - 1);
+    const after = new Date(Date.parse(once) + 1);
+
+    assertEquals(job.msToNext(before), 1);
+    assertEquals(job.nextRun(once), null);
+    assertEquals(job.msToNext(after), null);
+    assertEquals(job.nextRuns(3, before), [new Date(once)]);
+
+    const iterator = job.enumerate(before);
+    assertEquals(iterator.next().value, new Date(once));
+    assertEquals(iterator.peek(), null);
+    assertEquals(iterator.next().done, true);
+  }
+});
+
 test("A one-off date in the same second as stopAt runs only if it is before stopAt", function () {
   const reference = new Date("2026-06-10T00:00:00Z");
   const after = new Date("2026-06-11T00:00:00Z");

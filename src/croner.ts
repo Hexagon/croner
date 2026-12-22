@@ -844,8 +844,9 @@ class Cron<T = undefined> {
     // Search from the exact reference instant
     let referenceMs = this._toMs(previousRun ?? now ?? new Date());
 
-    // Previous run should never be before startAt
-    if (startAt && referenceMs < startAt.getTime()) {
+    // Only pattern searches need the rounded startAt. A one-off run can be earlier in that
+    // same second, so moving the reference back would return it again.
+    if (startAt && !this._states.once && referenceMs < startAt.getTime()) {
       referenceMs = startAt.getTime() - 1000;
       // A run before startAt does not count, so the interval does not delay the first run
       hasPreviousRun = false;
