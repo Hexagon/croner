@@ -17,7 +17,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A one-off date in the same second as a fractional `startAt` could be returned repeatedly by
   `nextRuns()` and `enumerate()`. `nextRun()` and `msToNext()` now also return `null` for a
-  reference at or after that date.
+  reference at or after that date. In a named timezone, a whole-second run before `startAt`
+  is excluded in both directions.
 - `Cron.validate()` returned `{ valid: true }` for options that are not an object, such as a
   timezone string (`Cron.validate("* * * * *", "Europe/Stockholm")`), a number or a boolean,
   which `new Cron()` rejects. It now returns `{ valid: false, message }` with the constructor's

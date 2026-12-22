@@ -323,8 +323,7 @@ class Cron<T = undefined> {
     const stopAtIn = options?.stopAt;
     this.options = CronOptionsHandler<T>(options);
     if (startAtIn && this._startAt) {
-      this._startAtRoundingMs = this._startAt.getTime() -
-        new CronDate<T>(startAtIn, this.getTz()).getTime();
+      this._startAtRoundingMs = this._startAt.getTime() - this._toMs(startAtIn);
     }
     if (stopAtIn && this._stopAt) {
       this._stopAtRoundingMs = this._stopAt.getTime() - this._toMs(stopAtIn);
