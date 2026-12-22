@@ -757,7 +757,10 @@ class Cron<T = undefined> {
    * Trigger a run manually
    */
   public async trigger() {
-    await this._trigger();
+    const run = this._trigger();
+    // The interval counts from this run too, so move a waiting run that would come too early
+    if (this.options.interval && this._states.currentTimeout !== undefined) this._schedule();
+    await run;
   }
 
   /**
