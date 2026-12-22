@@ -367,7 +367,13 @@ class Cron<T = undefined> {
     // Allow shorthand scheduling
     if (func !== void 0) {
       this.fn = func;
-      this.schedule();
+      try {
+        this.schedule();
+      } catch (error) {
+        // The caller never receives the job, so release its name and any timer here.
+        this.stop();
+        throw error;
+      }
     }
 
     return this;
