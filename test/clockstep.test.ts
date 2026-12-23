@@ -381,3 +381,46 @@ test("a late run skips the next startAt match even across capped waits", () => {
   const runs = runTimes(job, initialTime, initialTime + 180_000, 3, 1000);
   assertEquals(runs.map((run) => (run - initialTime) / 1000), [2, 91, 136]);
 });
+
+for (
+  const { startAtSecond, expected } of [
+    { startAtSecond: undefined, expected: [1, 8, 18, 28] },
+    { startAtSecond: 1, expected: [1, 8, 21, 31] },
+  ]
+) {
+  test(`the interval counts from a manual trigger, startAt at second ${startAtSecond}`, () => {
+    const start = Date.UTC(2025, 0, 1);
+    const clock = useClock(start);
+    const job = new Cron("* * * * * *", {
+      interval: 10,
+      startAt: startAtSecond ? new Date(start + startAtSecond * 1000) : undefined,
+      timezone: "UTC",
+    });
+    const runs: number[] = [];
+    let elapsed = 0;
+    // The second each timer is due at
+    const due: number[] = [];
+    const act = (second: number, action: () => void) => {
+      elapsed = second;
+      clock.setNow(start + elapsed * 1000);
+      action();
+      while (due.length < clock.timeouts.length) {
+        due.push(elapsed + clock.timeouts[due.length].delay / 1000);
+      }
+    };
+    const fireLastTimer = () => act(due.at(-1)!, clock.timeouts.at(-1)!.callback);
+
+    try {
+      act(0, () => job.schedule(() => void runs.push(elapsed)));
+      fireLastTimer();
+      act(8, () => job.trigger());
+      const next = job.nextRun()?.getTime();
+      while (runs.length < 4 && elapsed < 60) fireLastTimer();
+      assertEquals(runs, expected);
+      if (!startAtSecond) assertEquals(next, start + expected[2] * 1000);
+    } finally {
+      clock.restore();
+      job.stop();
+    }
+  });
+}

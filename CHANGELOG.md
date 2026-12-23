@@ -21,6 +21,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- When scheduling a named job in the constructor fails, for example with an invalid timezone,
+  the job no longer stays in `scheduledJobs`. The same name can be used for a retry.
 - A one-off date in the same second as a fractional `startAt` could be returned repeatedly by
   `nextRuns()` and `enumerate()`. `nextRun()` and `msToNext()` now also return `null` for a
   reference at or after that date. In a named timezone, a whole-second run before `startAt`
@@ -55,6 +57,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   returned times the job never ran at: with runs at 01:00, 03:00, 05:00 and 07:00, it gave 06:00,
   04:00 and 02:00 from 08:30, and left out 07:00 from 07:30. It now returns the runs counted from
   `startAt`, as `nextRun()` does. Without `startAt` nothing changes.
+- With `interval`, a run started by `trigger()` did not delay a scheduled run that was less than 30
+  seconds away, so the two could be closer than the interval: with `interval: 10` and a `trigger()`
+  7 seconds after a run, the next run came 3 seconds later, while `nextRun()` said 10. The interval
+  now counts from the manual run right away, as it already did for a run further away.
 
 ### Documentation
 
