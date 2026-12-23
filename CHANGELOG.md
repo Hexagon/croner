@@ -17,7 +17,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   run since `startAt`, about 4-8 seconds for a year of 5-minute runs. Where the pattern matches
   the same times every day or every week, they now skip the days that repeat, except around DST
   changes, and take about 0.4 seconds. Patterns that depend on the date, such as `0 0 1 * *`, are
-  walked as before.
+  walked as before (#553).
 
 ### Fixed
 
