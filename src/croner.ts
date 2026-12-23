@@ -29,7 +29,13 @@
 
   ------------------------------------------------------------------------------------  */
 import { CronDate } from "./date.ts";
-import { type CronField, type CronFixedTimeRule, type CronMode, CronPattern } from "./pattern.ts";
+import {
+  ANY_OCCURRENCE,
+  type CronField,
+  type CronFixedTimeRule,
+  type CronMode,
+  CronPattern,
+} from "./pattern.ts";
 import {
   type CatchCallbackFn,
   type CronOptions,
@@ -45,6 +51,7 @@ import {
   foldOf,
   resolveLocal,
   toTZ,
+  utcOffsetMs,
 } from "./helpers/timezone.ts";
 
 /**
@@ -63,6 +70,7 @@ import {
  * computer is suspended, we'll never wait more than 30 seconds between each trigger.
  */
 const MS_PER_DAY: number = 24 * 60 * 60 * 1000;
+const MS_PER_HOUR: number = 60 * 60 * 1000;
 const maxDelay: number = 30 * 1000;
 
 /**
@@ -1118,13 +1126,8 @@ class Cron<T = undefined> {
       if (previous === null || previous.getTime() > nowMs) return undefined;
     }
 
-    const intervalMs = this.options.interval! * 1000;
-    while (previous.getTime() + intervalMs <= nowMs) {
-      const next = this._findOccurrence(previous.getTime(), 1, true);
-      // A run after now has not happened yet, it is the next run
-      if (next === null || next.getTime() > nowMs) break;
-      previous = next;
-    }
+    // A run after now has not happened yet, it is the next run
+    previous = this._intervalRunsBefore(previous, nowMs + 1, 1)[0];
     const cache = { startAtMs: startAt.getTime(), run: previous };
     if (fromDate) this._lastIntervalRunFromDate = cache;
     else this._lastIntervalRun = cache;
@@ -1140,15 +1143,7 @@ class Cron<T = undefined> {
     if (!(n > 0)) return [];
     const startAtMs = startAt.getTime();
     const endMs = Math.min(referenceMs, this._stopAt?.getTime() ?? Infinity);
-    const walk = (run: CronDate<T> | null) => {
-      const runs: CronDate<T>[] = [];
-      while (run && run.getTime() < endMs) {
-        runs.push(run);
-        if (runs.length > n) runs.shift();
-        run = this._findOccurrence(run.getTime(), 1, true);
-      }
-      return runs;
-    };
+    const walk = (run: CronDate<T> | null) => this._intervalRunsBefore(run, endMs, n);
 
     // Continue from the first run of an earlier call, if there are enough runs after it
     const cached = this._lastIntervalRunFromDate;
@@ -1156,6 +1151,130 @@ class Cron<T = undefined> {
     if (runs.length < n) runs = walk(this._findOccurrence(startAtMs - 1000, 1));
     if (runs.length) this._lastIntervalRunFromDate = { startAtMs, run: runs[0] };
     return runs.reverse().map((run) => run.getDate(false));
+  }
+
+  /**
+   * The last n runs before endMs, oldest first, when startAt and interval are set. Each run
+   * follows from the one before it, so they are found one at a time from a run on that grid.
+   *
+   * That is slow over a long time, so where the matches of the pattern repeat every day or week
+   * (see _repeatDays), whole cycles are skipped: once a run falls on the same time of the day or
+   * week as an earlier one, with the same UTC offset, the runs between them repeat for as long
+   * as the offset does not change. The interval is elapsed time, and the pattern is matched
+   * against the wall clock, so the cycles are only skipped where those two move together.
+   */
+  private _intervalRunsBefore(
+    first: CronDate<T> | null,
+    endMs: number,
+    n: number,
+    skip = true,
+  ): CronDate<T>[] {
+    const runs: CronDate<T>[] = [];
+    const intervalMs = this.options.interval! * 1000;
+    const periodMs = (skip ? this._repeatDays() ?? 0 : 0) * MS_PER_DAY;
+    const tz = this.getTz();
+    // The runs since the last skip, by UTC offset and time in the period
+    let seen: Map<number, { ms: number; index: number }> | undefined = periodMs
+      ? new Map()
+      : undefined;
+    // While the offset changes, look for a cycle from here on
+    let resumeMs = -Infinity;
+    let skipped = false;
+    let index = 0;
+    let run = first;
+    while (run && run.getTime() < endMs) {
+      const ms = run.getTime();
+      runs.push(run);
+      if (runs.length > n) runs.shift();
+
+      if (seen && ms >= resumeMs) {
+        const localMs = utcTime(run.year, run.month, run.day, run.hour, run.minute, run.second);
+        const key = (localMs - ms) / 1000 * 1e9 + ((localMs % periodMs) + periodMs) % periodMs;
+        const earlier = seen.get(key);
+        if (!earlier) {
+          if (seen.size < MAX_CYCLE_RUNS) seen.set(key, { ms, index });
+          else seen = undefined;
+        } else {
+          const cycleMs = ms - earlier.ms;
+          // Keep enough cycles ahead of endMs to find the last n runs in, and the offset the
+          // same from a margin before the cycle to a margin after the run skipped to
+          let limitMs = endMs - (Math.ceil(n / (index - earlier.index)) + 1) * cycleMs;
+          const changeMs = nextOffsetChange(
+            earlier.ms - CYCLE_MARGIN_MS,
+            limitMs + CYCLE_MARGIN_MS,
+            tz,
+          );
+          if (changeMs !== undefined) limitMs = Math.min(limitMs, changeMs - CYCLE_MARGIN_MS);
+          const cycles = Math.floor((limitMs - ms) / cycleMs);
+          seen.clear();
+          if (cycles > 0) {
+            run = new CronDate<T>(new Date(ms + cycles * cycleMs), tz);
+            runs.length = 0;
+            skipped = true;
+            continue;
+          }
+          if (changeMs === undefined) seen = undefined;
+          else resumeMs = changeMs + CYCLE_MARGIN_MS;
+        }
+      }
+
+      // The next run is at least the interval later
+      if (ms + intervalMs >= endMs) break;
+      run = this._findOccurrence(ms, 1, true);
+      index++;
+    }
+    // Too few runs were left after a skip, as when the offset changed shortly before endMs
+    if (skipped && runs.length < n) return this._intervalRunsBefore(first, endMs, n, false);
+    return runs;
+  }
+
+  /**
+   * How many days the matches of the pattern repeat after: 1 if every day matches the date
+   * fields, 7 if they only pick weekdays, or undefined if they depend on the day of the month, the
+   * month or the year
+   */
+  private _repeatDays(): number | undefined {
+    const pattern = this._states.pattern;
+    const all = (field: number[]) => field.every((value) => value === 1);
+    if (
+      !pattern.starYear || pattern.lastDayOfMonth || pattern.lastWeekday ||
+      pattern.nearestWeekdays.some((value) => value) || !all(pattern.day) || !all(pattern.month)
+    ) {
+      return undefined;
+    }
+    // A weekday matches every week, unlike the nth weekday of the month
+    const weekdays = pattern.dayOfWeek.slice(0, 7);
+    if (pattern.starDOW || weekdays.every((value) => value === ANY_OCCURRENCE)) return 1;
+    if (weekdays.every((value) => value === 0 || value === ANY_OCCURRENCE)) return 7;
+    return undefined;
+  }
+}
+
+/**
+ * The most runs _intervalRunsBefore looks through for a cycle, and how long before and after
+ * a skipped cycle the UTC offset must stay the same. The search for a run, and the DST rules in
+ * it, look up to a day around it.
+ */
+const MAX_CYCLE_RUNS = 100000;
+const CYCLE_MARGIN_MS = 2 * MS_PER_DAY;
+
+/**
+ * About when the UTC offset first changes between two instants: the first hour from fromMs with
+ * another offset, or toMs if only that has one. Undefined if every hour has the same offset, as
+ * no timezone changes its offset and back within an hour.
+ */
+function nextOffsetChange(
+  fromMs: number,
+  toMs: number,
+  tz: string | number | undefined,
+): number | undefined {
+  if (typeof tz === "number" || !(toMs > fromMs)) return undefined;
+  const offsetAt = (ms: number) => utcOffsetMs(new Date(ms), tz);
+  const offset = offsetAt(fromMs);
+  for (let ms = fromMs + MS_PER_HOUR;; ms += MS_PER_HOUR) {
+    const at = Math.min(ms, toMs);
+    if (offsetAt(at) !== offset) return at;
+    if (at === toMs) return undefined;
   }
 }
 

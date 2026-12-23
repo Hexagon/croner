@@ -12,6 +12,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Internal clean-up of the source, with no change in behavior: shared helpers instead of
   duplicated code, table-driven pattern validation, and dead code removed. `isNthWeekdayOfMonth`
   computes the occurrence instead of counting day by day.
+- With `startAt` and `interval`, `previousRuns()`, `nextRun(date)` and the other methods that
+  take a date find the runs since `startAt` faster, with the same results. They went through every
+  run since `startAt`, about 4-8 seconds for a year of 5-minute runs. Where the pattern matches
+  the same times every day or every week, they now skip the days that repeat, except around DST
+  changes, and take about 0.4 seconds. Patterns that depend on the date, such as `0 0 1 * *`, are
+  walked as before.
 
 ### Fixed
 
