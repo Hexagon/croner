@@ -248,6 +248,25 @@ test("Initializing two jobs with the same name should throw", () => {
   }, "already taken");
 });
 
+test("A failed first schedule should release the job name for a retry", async () => {
+  const name = "retry-invalid-timezone";
+  const options = { name, paused: true, timezone: "Foo/Bar" };
+  assertThrows(() => new Cron("* * * * *", options, () => {}), TypeError, "Foo/Bar");
+  assertEquals(scheduledJobs.some((job) => job.name === name), false);
+
+  let runs = 0;
+  const retry = new Cron("* * * * *", { ...options, timezone: "UTC" }, () => {
+    runs++;
+  });
+  try {
+    assertEquals(scheduledJobs.find((job) => job.name === name), retry);
+    await retry.trigger();
+    assertEquals(runs, 1);
+  } finally {
+    retry.stop();
+  }
+});
+
 test("Created jobs should appear in the 'scheduledJobs' array", function () {
   const uniqueName = "TestJob3" + new Date().getTime().toString();
   const job = new Cron("* * * * * *", { name: uniqueName });
