@@ -45,6 +45,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   or a long run with `protect` it listed times that had already passed: a job that runs every minute
   and last ran at 12:00 gave 12:01, 12:02 and 12:03 at 12:30, while `nextRun()` gave 12:31. It now
   starts from now, like `nextRun()` and `enumerate()` (#543).
+- With `startAt` and `interval`, `previousRuns()` counted the interval back from the reference and
+  returned times the job never ran at: with runs at 01:00, 03:00, 05:00 and 07:00, it gave 06:00,
+  04:00 and 02:00 from 08:30, and left out 07:00 from 07:30. It now returns the runs counted from
+  `startAt`, as `nextRun()` does. Without `startAt` nothing changes.
 
 ### Documentation
 

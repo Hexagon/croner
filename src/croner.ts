@@ -399,14 +399,18 @@ class Cron<T = undefined> {
   }
 
   /**
-   * Find previous n runs before the supplied date (at least `interval` seconds before, if set). A
-   * run earlier in the same second as the reference is included.
+   * Find previous n runs before the supplied date. A run earlier in the same second as the
+   * reference is included. With `interval`, the runs are counted from `startAt`, or without it at
+   * least `interval` seconds back from the supplied date.
    *
    * @param n - Number of runs to enumerate
    * @param reference - Date to start from (defaults to now)
    * @returns - Previous n run times in reverse chronological order (most recent first)
    */
   public previousRuns(n: number, reference?: Date | string): Date[] {
+    if (this._startAt && this.options.interval && !this._states.once) {
+      return this._previousIntervalRuns(n, this._toMs(reference || new Date()), this._startAt);
+    }
     return this._enumerateRuns(n, reference || undefined, "previous");
   }
 
@@ -1125,6 +1129,33 @@ class Cron<T = undefined> {
     if (fromDate) this._lastIntervalRunFromDate = cache;
     else this._lastIntervalRun = cache;
     return previous;
+  }
+
+  /**
+   * The last n runs before a reference when startAt and interval are set, most recent first. Which
+   * times those are depends on the runs before them, so walk forward from startAt, as the
+   * scheduler does, rather than back from the reference.
+   */
+  private _previousIntervalRuns(n: number, referenceMs: number, startAt: CronDate<T>): Date[] {
+    if (!(n > 0)) return [];
+    const startAtMs = startAt.getTime();
+    const endMs = Math.min(referenceMs, this._stopAt?.getTime() ?? Infinity);
+    const walk = (run: CronDate<T> | null) => {
+      const runs: CronDate<T>[] = [];
+      while (run && run.getTime() < endMs) {
+        runs.push(run);
+        if (runs.length > n) runs.shift();
+        run = this._findOccurrence(run.getTime(), 1, true);
+      }
+      return runs;
+    };
+
+    // Continue from the first run of an earlier call, if there are enough runs after it
+    const cached = this._lastIntervalRunFromDate;
+    let runs = cached && cached.startAtMs === startAtMs ? walk(cached.run) : [];
+    if (runs.length < n) runs = walk(this._findOccurrence(startAtMs - 1000, 1));
+    if (runs.length) this._lastIntervalRunFromDate = { startAtMs, run: runs[0] };
+    return runs.reverse().map((run) => run.getDate(false));
   }
 }
 
