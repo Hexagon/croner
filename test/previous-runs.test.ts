@@ -332,3 +332,59 @@ test("previousRuns() should find previous leap days", () => {
     "2020-02-29T00:00:00.000Z",
   ]);
 });
+
+test("previousRuns() and nextRun() count a long time from startAt with interval", () => {
+  // The runs repeat every day, so most of the year is skipped rather than walked
+  const options = {
+    timezone: "Europe/Stockholm",
+    startAt: "2025-12-23T00:00:00",
+    interval: 300,
+    paused: true,
+  };
+  const reference = new Date("2026-12-23T00:00:00Z");
+  const job = new Cron("* * * * *", options);
+  assertEquals(job.previousRuns(3, reference).map((d) => d.toISOString()), [
+    "2026-12-22T23:55:00.000Z",
+    "2026-12-22T23:50:00.000Z",
+    "2026-12-22T23:45:00.000Z",
+  ]);
+  assertEquals(
+    new Cron("* * * * *", options).nextRun(reference)?.toISOString(),
+    "2026-12-23T00:05:00.000Z",
+  );
+});
+
+test("previousRuns() and nextRun() with interval give the same runs when skipping repeated days", () => {
+  // A year field stops the skipping, as the matches no longer repeat every day or week
+  const references = [
+    "2026-03-29T01:07:00Z",
+    "2026-04-10T12:00:00Z",
+    "2026-10-25T00:59:30Z",
+    "2026-11-05T12:00:00Z",
+  ];
+  const cases: [string, Record<string, unknown>][] = [
+    ["0 */7 1-5 * * *", { timezone: "Europe/Stockholm", interval: 600 }],
+    ["*/13 * 0-12 * * *", { timezone: "America/New_York", interval: 3601 }],
+    ["0 */5 6-8 * * 1-5", { timezone: "Australia/Lord_Howe", interval: 900 }],
+    ["0 30 * * * *", { timezone: "Europe/Stockholm", interval: 5400, dayOffset: 1 }],
+    ["0 0 1,2,3 * * *", { timezone: "Europe/Stockholm", interval: 7200, dayOffset: -1 }],
+    // Across a DST change the runs move to the odd hours, so they must not be skipped over it
+    ["0 0 */2 * * *", { timezone: "Europe/Stockholm", interval: 10801 }],
+  ];
+  for (const [pattern, options] of cases) {
+    // New jobs for each call, as a job continues from the runs an earlier call found
+    const job = (year = "") =>
+      new Cron(pattern + year, { ...options, startAt: "2026-02-10T03:17:00", paused: true });
+    for (const reference of references) {
+      const label = `${pattern} ${JSON.stringify(options)} ${reference}`;
+      const date = new Date(reference);
+      const walking = job(" 2000-2100");
+      const runs = walking.previousRuns(400, date).map((d) => d.toISOString());
+      const previous = (n: number) => job().previousRuns(n, date).map((d) => d.toISOString());
+      assertEquals(previous(3), runs.slice(0, 3), label);
+      assertEquals(previous(400), runs, label);
+      // The walking job continues from the runs it found, which are the same
+      assertEquals(job().nextRun(date)?.toISOString(), walking.nextRun(date)?.toISOString(), label);
+    }
+  }
+});

@@ -253,7 +253,7 @@ const DST_PROBE_MS = 3 * 3600000;
  *
  * @returns Offset in milliseconds, local time minus UTC
  */
-function utcOffsetMs(date: Date, tz?: string): number {
+export function utcOffsetMs(date: Date, tz?: string): number {
   return timePointToMs(toTZ(date, tz)) - (date.getTime() - date.getUTCMilliseconds());
 }
 
