@@ -48,9 +48,12 @@ function timePointsMatch(tp1: TimePoint, tp2: TimePoint): boolean {
  * @param dtStr - an ISO 8601 format date and time string
  */
 export function hasUtcDesignator(dtStr: string): boolean {
-  // Z-flag (or z, as RFC 3339 allows) included, or + or - included after character 9 (20200101
-  // or 2020-01-0)
-  const stringEnd = dtStr.substring(9);
+  // Z-flag (or z, as RFC 3339 allows) included, or + or - included after the date. The date
+  // itself contains hyphens, and an expanded year (2026 written +002026) moves them, so look
+  // only at what follows it. Other formats keep the old cut, after character 9 (20200101 or
+  // 2020-01-0), so the hyphens of a plain date are not read as an offset.
+  const date = /^\s*(?:[+-]\d{6}|\d{4})-\d{2}-\d{2}/.exec(dtStr);
+  const stringEnd = date ? dtStr.slice(date[0].length) : dtStr.substring(9);
   return /z/i.test(stringEnd) || stringEnd.includes("+") || stringEnd.includes("-");
 }
 
@@ -102,7 +105,9 @@ function parseISOLocal(dtStr: string, tz?: string): { tp: TimePoint; ms: number 
   // Date.parse reads a local time in the system timezone, which moves a time that is in a DST
   // gap there, and reads a date without a time as UTC. In the standard format, read the date and
   // time as UTC instead, to keep the wall clock time. A date without a time means 00:00:00.
-  const m = /^(\d{4}-\d{2}-\d{2})(?:[Tt ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?))?$/.exec(dtStr);
+  const m = /^((?:[+-]\d{6}|\d{4})-\d{2}-\d{2})(?:[Tt ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?))?$/.exec(
+    dtStr,
+  );
   const wall = m ? new Date(Date.parse(`${m[1]}T${m[2] ?? "00:00:00"}Z`)) : undefined;
   if (wall && !isNaN(wall.getTime())) {
     return {

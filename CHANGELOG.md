@@ -66,6 +66,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Both now read "At 00:00." like `*`. Under the default OR logic a full range also makes the other
   day field irrelevant, so `0 0 15 * 0-6` reads "At 00:00."; with `domAndDow` it still reads
   "At 00:00, on day 15." (#555).
+- An ISO 8601 string with an expanded year and no UTC offset, such as `+002026-01-01T12:00:00`,
+  was read as an exact instant in the host timezone instead of wall clock time in the timezone
+  or UTC offset of the job, because the hyphens of the date were taken for an offset. It now
+  reads like `2026-01-01T12:00:00` does. The same goes for a date without a time given as
+  `startAt`, such as `+002026-01-01`, which started the job at 09:00 in Asia/Tokyo instead of
+  00:00.
 
 ### Documentation
 

@@ -531,6 +531,32 @@ test("An ISO string ending in a lowercase z should be read as UTC, like Z", func
   }
 });
 
+test("An expanded-year ISO string without an offset should be read in the job timezone", () => {
+  // +002026 is 2026, so this is 12:00 wall clock time in the job timezone, like
+  // "2026-01-01T12:00:00" is, not an exact instant. Two zones and two offsets, so the test
+  // fails on any host timezone if the hyphens of the date are read as a UTC offset
+  const cases: [Record<string, unknown>, string][] = [
+    [{ timezone: "Asia/Tokyo" }, "2026-01-01T03:00:00.000Z"],
+    [{ timezone: "America/New_York" }, "2026-01-01T17:00:00.000Z"],
+    [{ utcOffset: 540 }, "2026-01-01T03:00:00.000Z"],
+    [{ utcOffset: -300 }, "2026-01-01T17:00:00.000Z"],
+  ];
+  for (const [options, expected] of cases) {
+    assertEquals(new Cron("+002026-01-01T12:00:00", { ...options, paused: true }).getOnce()?.toISOString(), expected);
+  }
+  // A date without a time is 00:00:00 in the job timezone, expanded year or not
+  const job = new Cron("0 0 0 * * *", {
+    paused: true,
+    timezone: "Asia/Tokyo",
+    startAt: "+002026-01-01",
+  });
+  assertEquals(
+    job.nextRun(new Date("2025-12-01T00:00:00Z"))?.toISOString(),
+    "2025-12-31T15:00:00.000Z",
+  );
+  job.stop();
+});
+
 test("A date string without a time should be read as 00:00:00, whatever the host timezone", function () {
   const startAt = "2016-12-01";
   const ref = new Date("2016-11-01T00:00:00Z");
