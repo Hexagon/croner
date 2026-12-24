@@ -56,6 +56,20 @@ test("enumerate() next() returns dates in ascending order", function () {
   assertEquals(b.value!.toISOString(), "2024-01-01T00:02:00.000Z");
 });
 
+test("enumerate() keeps its place when the caller changes a returned Date", function () {
+  const job = new Cron("0 12 * * *", { utcOffset: 0 });
+  const iter = job.enumerate(new Date("2024-01-01T00:00:00Z"));
+
+  const first = iter.next().value!;
+  first.setUTCHours(0);
+  assertEquals(iter.peek()?.toISOString(), "2024-01-02T12:00:00.000Z");
+
+  const second = iter.next().value!;
+  assertEquals(second.toISOString(), "2024-01-02T12:00:00.000Z");
+  second.setUTCDate(15);
+  assertEquals(iter.next().value?.toISOString(), "2024-01-03T12:00:00.000Z");
+});
+
 test("enumerate() next() advances cursor by exactly one minute for minute pattern", function () {
   const start = new Date("2024-01-01T00:00:00.000Z");
   const iter = new Cron("0 * * * * *").enumerate(start);

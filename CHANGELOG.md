@@ -21,6 +21,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Changing a `Date` returned by `enumerate().next()` no longer makes the iterator repeat or skip
+  runs. For example, setting a noon run to midnight could return the same noon run again.
 - When scheduling a named job in the constructor fails, for example with an invalid timezone,
   the job no longer stays in `scheduledJobs`. The same name can be used for a retry.
 - A one-off date in the same second as a fractional `startAt` could be returned repeatedly by

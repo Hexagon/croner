@@ -1355,7 +1355,8 @@ class CronIterator<T = undefined> implements Iterator<Date, undefined>, Iterable
       this.done = true;
       return { value: undefined, done: true };
     }
-    this.cursor = nextDate;
+    // Keep the cursor independent of the mutable Date returned to the caller.
+    this.cursor = new Date(nextDate.getTime());
     this.cursorIsStartDate = false;
     this.remainingRuns--;
     return { value: nextDate, done: false };
