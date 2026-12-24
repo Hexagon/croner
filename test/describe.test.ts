@@ -111,6 +111,28 @@ test("describe() - day-of-month and day-of-week", function () {
   );
 });
 
+test("describe() - full day ranges", function () {
+  assertEquals(describe("0 0 * * 0-6"), "At 00:00.");
+  assertEquals(describe("0 0 * * */1"), "At 00:00.");
+  assertEquals(describe("0 0 1-31 * *"), "At 00:00.");
+  assertEquals(describe("0 0 */1 * *"), "At 00:00.");
+  assertEquals(describe("0 0 1-31 * 0-6"), "At 00:00.");
+  assertEquals(describe("0 0 1-31 * 0-6", { domAndDow: true }), "At 00:00.");
+  assertEquals(describe("0 0 * * 1-7"), "At 00:00.");
+  assertEquals(
+    describe("0 0 * * 1-7", { alternativeWeekdays: true }),
+    "At 00:00.",
+  );
+  // Under OR logic a full range also makes the other day field irrelevant
+  assertEquals(describe("0 0 15 * 0-6"), "At 00:00.");
+  assertEquals(describe("0 0 1-31 * MON"), "At 00:00.");
+  // Under AND logic the other day field still decides
+  assertEquals(describe("0 0 15 * 0-6", { domAndDow: true }), "At 00:00, on day 15.");
+  assertEquals(describe("0 0 1-31 * MON", { domAndDow: true }), "At 00:00, on Monday.");
+  assertEquals(describe("0 0 15 * +0-6"), "At 00:00, on day 15.");
+  assertEquals(describe("0 0 1-31 * +MON"), "At 00:00, on Monday.");
+});
+
 test("describe() - months and years", function () {
   assertEquals(describe("* * * JAN *"), "Every minute, in January.");
   assertEquals(describe("* * * 1,3,5 *"), "Every minute, in January, March, and May.");
