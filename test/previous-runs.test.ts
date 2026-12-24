@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { Cron } from "../src/croner.ts";
 import { test } from "@cross/test";
 
@@ -128,6 +128,53 @@ test("previousRuns() with startAt and interval mirrors nextRuns() across a DST c
   });
   const next = job.nextRuns(8, "2026-10-24T12:00:00");
   assertEquals(job.previousRuns(8, new Date(next[7].getTime() + 1000)), next.reverse());
+});
+
+test("previousRuns() with startAt and interval mirrors nextRuns() across DST for every-second patterns", () => {
+  for (const startAt of ["2026-03-29T00:10:00", "2026-10-25T00:10:00"]) {
+    const options = { startAt, interval: 3600, timezone: "Europe/Stockholm", paused: true };
+    const before = new Date(new Date(startAt.slice(0, 10) + "T00:00:00Z").getTime() - 3600000);
+    const next = new Cron("* * * * * *", options).nextRuns(8, before);
+    const previous = new Cron("* * * * * *", options)
+      .previousRuns(8, new Date(next[7].getTime() + 1000));
+    assertEquals(previous, next.reverse());
+  }
+});
+
+test("previousRuns() with startAt and interval does not walk every second of every-second patterns", () => {
+  const options = {
+    startAt: "2026-11-24T00:00:00",
+    interval: 7,
+    timezone: "Europe/Stockholm",
+    paused: true,
+  };
+  const started = Date.now();
+  const runs = new Cron("* * * * * *", options).previousRuns(3, "2026-12-24T21:45:00Z");
+  const elapsed = Date.now() - started;
+  assertEquals(runs.map((run) => run.toISOString()), [
+    "2026-12-24T21:44:55.000Z",
+    "2026-12-24T21:44:48.000Z",
+    "2026-12-24T21:44:41.000Z",
+  ]);
+  assert(elapsed < 1000, `previousRuns() took ${elapsed} ms`);
+});
+
+test("previousRuns() with startAt and interval skips days that do not match every-second patterns", () => {
+  const job = new Cron("* * * 1 * *", {
+    startAt: "2026-05-24T00:00:00",
+    interval: 1,
+    timezone: "UTC",
+    paused: true,
+  });
+  const started = Date.now();
+  const runs = job.previousRuns(3, "2026-08-24T21:45:00Z");
+  const elapsed = Date.now() - started;
+  assertEquals(runs.map((run) => run.toISOString()), [
+    "2026-08-01T23:59:59.000Z",
+    "2026-08-01T23:59:58.000Z",
+    "2026-08-01T23:59:57.000Z",
+  ]);
+  assert(elapsed < 1000, `previousRuns() took ${elapsed} ms`);
 });
 
 test("previousRuns() should work with day of month patterns", () => {

@@ -5,6 +5,15 @@ All notable changes to Croner will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `previousRuns()` with `startAt` and `interval` no longer walks every run since `startAt` for
+  patterns that match every second, such as `* * * * * *` or `* * * 1 * *`. Runs on the interval
+  grid are calculated until the matching day or UTC offset changes, so a year in a named timezone
+  takes milliseconds instead of minutes (#564).
+
 ## [11.2.1] - 2026-12-24
 
 ### Changed

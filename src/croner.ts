@@ -1180,7 +1180,11 @@ class Cron<T = undefined> {
   ): CronDate<T>[] {
     const runs: CronDate<T>[] = [];
     const intervalMs = this.options.interval! * 1000;
-    const periodMs = (skip ? this._repeatDays() ?? 0 : 0) * MS_PER_DAY;
+    const pattern = this._states.pattern;
+    const everySecond = pattern.second.every((value) => value) &&
+      pattern.minute.every((value) => value) &&
+      pattern.hour.every((value) => value);
+    const periodMs = (skip && !everySecond ? this._repeatDays() ?? 0 : 0) * MS_PER_DAY;
     const tz = this.getTz();
     // The runs since the last skip, by UTC offset and time in the period
     let seen: Map<number, { ms: number; index: number }> | undefined = periodMs
@@ -1229,12 +1233,64 @@ class Cron<T = undefined> {
 
       // The next run is at least the interval later
       if (ms + intervalMs >= endMs) break;
+
+      // While every second matches, the next run is on the interval grid, which can be
+      // followed arithmetically until the date or UTC offset changes
+      if (everySecond) {
+        let limitMs = endMs;
+        if (!this._everyDay()) {
+          const dayStart = this._nextDayStart(run);
+          if (dayStart !== undefined) limitMs = Math.min(limitMs, dayStart);
+        }
+        const changeMs = offsetChangeBefore(ms, limitMs, tz);
+        if (changeMs !== undefined) limitMs = changeMs;
+        const count = Math.floor((limitMs - 1 - ms) / intervalMs);
+        if (count > 0) {
+          const start = Math.max(1, count - n + 1);
+          for (let i = start; i <= count; i++) {
+            runs.push(new CronDate<T>(new Date(ms + i * intervalMs), tz));
+            if (runs.length > n) runs.shift();
+          }
+          const last = ms + count * intervalMs;
+          if (last + intervalMs >= endMs) break;
+          run = this._findOccurrence(last, 1, true);
+          index += count + 1;
+          continue;
+        }
+      }
+
       run = this._findOccurrence(ms, 1, true);
       index++;
     }
     // Too few runs were left after a skip, as when the offset changed shortly before endMs
     if (skipped && runs.length < n) return this._intervalRunsBefore(first, endMs, n, false);
     return runs;
+  }
+
+  /**
+   * Whether every calendar day matches the date fields of the pattern
+   */
+  private _everyDay(): boolean {
+    const pattern = this._states.pattern;
+    const all = (field: number[]) => field.every((value) => value);
+    return pattern.starYear && pattern.starDOM && pattern.starDOW &&
+      !pattern.lastDayOfMonth && !pattern.lastWeekday &&
+      pattern.nearestWeekdays.every((value) => !value) &&
+      all(pattern.day) && all(pattern.month);
+  }
+
+  /**
+   * The first instant of the next local calendar day, if it exists unambiguously
+   */
+  private _nextDayStart(run: CronDate<T>): number | undefined {
+    const tz = this.getTz();
+    if (typeof tz === "number") {
+      return utcTime(run.year, run.month, run.day + 1) - tz * 60000;
+    }
+    const resolved = resolveLocal(
+      createTimePoint(run.year, run.month + 1, run.day + 1, 0, 0, 0, tz),
+    );
+    return resolved.kind === "single" ? resolved.date.getTime() : undefined;
   }
 
   /**
@@ -1285,6 +1341,25 @@ function nextOffsetChange(
     if (offsetAt(at) !== offset) return at;
     if (at === toMs) return undefined;
   }
+}
+
+/**
+ * The first whole second with a new UTC offset, if the offset changes before toMs
+ */
+function offsetChangeBefore(
+  fromMs: number,
+  toMs: number,
+  tz: string | number | undefined,
+): number | undefined {
+  if (typeof tz === "number" || !(toMs > fromMs)) return undefined;
+  const offset = utcOffsetMs(new Date(fromMs), tz);
+  let previous = fromMs;
+  while (previous < toMs) {
+    const at = Math.min(previous + MS_PER_HOUR, toMs);
+    if (utcOffsetMs(new Date(at), tz) !== offset) return findOffsetChange(previous, at, tz);
+    previous = at;
+  }
+  return undefined;
 }
 
 /**
