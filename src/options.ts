@@ -183,10 +183,8 @@ function CronOptionsHandler<T = undefined>(options?: CronOptions<T>): CronOption
   // Handle backward compatibility: legacyMode is deprecated in favor of domAndDow
   // domAndDow: true = AND logic, false = OR logic (legacy behavior)
   // legacyMode is the inverse
-  if (options.legacyMode !== void 0 && options.domAndDow === void 0) {
-    options.domAndDow = !options.legacyMode;
-  } else if (options.domAndDow === void 0) {
-    options.domAndDow = false;
+  if (options.domAndDow === void 0) {
+    options.domAndDow = options.legacyMode !== void 0 ? !options.legacyMode : false;
   }
   options.legacyMode = !options.domAndDow;
 
@@ -236,12 +234,10 @@ function CronOptionsHandler<T = undefined>(options?: CronOptions<T>): CronOption
     options.stopAt = toWholeSecond(new CronDate(options.stopAt, tz));
   }
 
-  if (options.interval !== null) {
-    if (isNaN(options.interval)) {
-      throw new Error("CronOptions: Supplied value for interval is not a number");
-    } else if (options.interval < 0) {
-      throw new Error("CronOptions: Supplied value for interval can not be negative");
-    }
+  if (isNaN(options.interval)) {
+    throw new Error("CronOptions: Supplied value for interval is not a number");
+  } else if (options.interval < 0) {
+    throw new Error("CronOptions: Supplied value for interval can not be negative");
   }
 
   if (options.utcOffset !== void 0) {
@@ -253,7 +249,7 @@ function CronOptionsHandler<T = undefined>(options?: CronOptions<T>): CronOption
       throw new Error("CronOptions: utcOffset out of bounds.");
     }
 
-    if (options.utcOffset !== void 0 && options.timezone) {
+    if (options.timezone) {
       throw new Error("CronOptions: Combining 'utcOffset' with 'timezone' is not allowed.");
     }
   }
@@ -262,12 +258,10 @@ function CronOptionsHandler<T = undefined>(options?: CronOptions<T>): CronOption
     throw new Error("CronOptions: Unref should be either true, false or undefined(false).");
   }
 
-  if (options.dayOffset !== void 0 && options.dayOffset !== 0) {
-    if (isNaN(options.dayOffset)) {
-      throw new Error(
-        "CronOptions: Invalid value passed for dayOffset, should be a number representing days to offset.",
-      );
-    }
+  if (isNaN(options.dayOffset)) {
+    throw new Error(
+      "CronOptions: Invalid value passed for dayOffset, should be a number representing days to offset.",
+    );
   }
 
   return options;

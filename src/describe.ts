@@ -224,7 +224,13 @@ function setValues(field: number[], offset = 0, from = 0): number[] {
  * @param min Smallest valid value
  * @param max Largest valid value
  */
-function wildcardStep(values: number[], origin: number, min: number, max: number): number {
+function wildcardStep(
+  values: number[],
+  origin: number,
+  min: number,
+  max: number,
+  wraps = true,
+): number {
   if (values.length < 3) return 0;
   const step = values[1] - values[0];
   if (step < 2) return 0;
@@ -234,6 +240,7 @@ function wildcardStep(values: number[], origin: number, min: number, max: number
     if (value !== expected) return 0;
     expected += step;
   }
+  if (wraps) return expected === max + 1 ? step : 0;
   return expected > max ? step : 0;
 }
 
@@ -354,23 +361,36 @@ function describeDay(
   domAndDow: boolean,
   lang: CronDescribeLanguage,
 ): string {
-  if (pattern.starDOM && pattern.starDOW) return "";
-  if (pattern.starDOW) return lang.onPhrase(describeDayOfMonth(pattern, lang));
+  // A full range such as "1-31" or "0-6" matches every day, like "*"
+  const fullDOM = pattern.day.every((value) => value !== 0);
+  const fullDOW = pattern.dayOfWeek.slice(0, 7).every((value) => value === ANY_OCCURRENCE);
+
+  if (pattern.starDOW) {
+    return fullDOM ? "" : lang.onPhrase(describeDayOfMonth(pattern, lang));
+  }
+
   const dowParts = describeDayOfWeek(pattern, lang);
   const dow = textList(dowParts, lang);
-  if (pattern.starDOM) return lang.onPhrase(dow);
+  if (pattern.starDOM) return fullDOW ? "" : lang.onPhrase(dow);
+
+  const andLogic = domAndDow || pattern.useAndLogic;
+  // Under OR logic a full range makes the other day field irrelevant, because every day
+  // matches it. Under AND logic it adds no restriction, and the other field still decides.
+  if (fullDOM || fullDOW) {
+    if (!andLogic || (fullDOM && fullDOW)) return "";
+    return lang.onPhrase(fullDOM ? dow : describeDayOfMonth(pattern, lang));
+  }
+
   const dom = lang.onPhrase(describeDayOfMonth(pattern, lang));
-  if (domAndDow || pattern.useAndLogic) {
-    // One part can name several weekdays, "Monday and Friday", and a day is only one of them
-    const several = dowParts.length > 1 ||
-      pattern.dayOfWeek.slice(0, 7).filter((v) => v).length > 1;
-    return `${dom} ${several ? lang.ifAlsoOneOf(dow) : lang.ifAlso(dow)}`;
+  // One part can name several weekdays, "Monday and Friday", and a day is only one of them
+  const multipleDow = dowParts.length > 1 ||
+    pattern.dayOfWeek.slice(0, 7).filter(Boolean).length > 1;
+  if (andLogic) {
+    return `${dom} ${multipleDow ? lang.ifAlsoOneOf(dow) : lang.ifAlso(dow)}`;
   }
   const domCount = pattern.day.filter(Boolean).length +
     pattern.nearestWeekdays.filter(Boolean).length +
     Number(pattern.lastDayOfMonth) + Number(pattern.lastWeekday);
-  const multipleDow = dowParts.length > 1 ||
-    pattern.dayOfWeek.slice(0, 7).filter(Boolean).length > 1;
   return domCount > 1 || multipleDow
     ? `${dom}, ${lang.and} ${lang.onPhrase(dow)}`
     : `${dom} ${lang.or} ${dow}`;
@@ -388,7 +408,7 @@ function describeYear(pattern: CronPattern, lang: CronDescribeLanguage): string 
   if (pattern.starYear) return "";
   const years = setValues(pattern.year, 0, 1);
   if (years.length === 9999) return "";
-  const step = wildcardStep(years, 0, 1, 9999);
+  const step = wildcardStep(years, 0, 1, 9999, false);
   if (step) return lang.inPhrase(lang.everyXYears(step));
   return lang.inPhrase(lang.yearPhrase(numberList(years, lang)));
 }

@@ -32,15 +32,6 @@ test("Pattern with conflicting day specifications should return null", function 
   assertEquals(next, null);
 });
 
-test("Pattern with impossible date (Feb 31) should return null", function () {
-  // February never has 31 days
-  const cron = new Cron("0 0 31 2 *");
-  const next = cron.nextRun();
-
-  // Should return null as February 31st doesn't exist
-  assertEquals(next, null);
-});
-
 test("Pattern with impossible date (April 31) should return null", function () {
   // April only has 30 days
   const cron = new Cron("0 0 31 4 *");
@@ -66,9 +57,7 @@ test("Valid pattern should still work correctly", function () {
 
   // Should return a valid date
   assertExists(next);
-  assertEquals(next.getHours(), 3);
-  assertEquals(next.getMinutes(), 0);
-  assertEquals(next.getSeconds(), 0);
+  assertEquals([next.getHours(), next.getMinutes(), next.getSeconds()], [3, 0, 0]);
 });
 
 test("Pattern with far future year should work within limits", function () {

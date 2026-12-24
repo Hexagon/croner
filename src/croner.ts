@@ -29,14 +29,20 @@
 
   ------------------------------------------------------------------------------------  */
 import { CronDate } from "./date.ts";
-import { type CronField, type CronFixedTimeRule, type CronMode, CronPattern } from "./pattern.ts";
+import {
+  ANY_OCCURRENCE,
+  type CronField,
+  type CronFixedTimeRule,
+  type CronMode,
+  CronPattern,
+} from "./pattern.ts";
 import {
   type CatchCallbackFn,
   type CronOptions,
   CronOptionsHandler,
   type ProtectCallbackFn,
 } from "./options.ts";
-import { isCronCallback, isFunction, unrefTimer } from "./utils.ts";
+import { isFunction, unrefTimer } from "./utils.ts";
 import { utcTime } from "./helpers/calendar.ts";
 import { type CronDescribeLanguage, describePattern, english, swedish } from "./describe.ts";
 import {
@@ -45,6 +51,7 @@ import {
   foldOf,
   resolveLocal,
   toTZ,
+  utcOffsetMs,
 } from "./helpers/timezone.ts";
 
 /**
@@ -63,6 +70,7 @@ import {
  * computer is suspended, we'll never wait more than 30 seconds between each trigger.
  */
 const MS_PER_DAY: number = 24 * 60 * 60 * 1000;
+const MS_PER_HOUR: number = 60 * 60 * 1000;
 const maxDelay: number = 30 * 1000;
 
 /**
@@ -144,9 +152,17 @@ class Cron<T = undefined> {
    */
   private _startAtRoundingMs = 0;
   /**
+   * How far stopAt was moved forward to a whole second, in milliseconds, see _startAtRoundingMs
+   */
+  private _stopAtRoundingMs = 0;
+  /**
    * The last run before now that _calculatePreviousRun found for startAt and interval
    */
   private _lastIntervalRun: { startAtMs: number; run: CronDate<T> } | undefined;
+  /**
+   * The same for a start date given to nextRun() and the other methods
+   */
+  private _lastIntervalRunFromDate: { startAtMs: number; run: CronDate<T> } | undefined;
   /**
    * Internal helper to get the timezone or UTC offset for date operations.
    * Reduces duplication of `this.options.timezone || this.options.utcOffset` throughout the codebase.
@@ -175,8 +191,9 @@ class Cron<T = undefined> {
   private _nextTarget(
     reference: CronDate<T> | Date | string | null | undefined,
     now: Date,
+    fromStartDate = false,
   ): Date | null {
-    const next = this._next(reference, now);
+    const next = this._next(reference, now, undefined, fromStartDate);
     return next ? next.getDate(false) : null;
   }
 
@@ -235,6 +252,14 @@ class Cron<T = undefined> {
   }
 
   /**
+   * Whether a one-off run is at or after stopAt, which is exclusive. Compared with stopAt as
+   * given, see _isBeforeStartAt.
+   */
+  private _isAtOrAfterStopAt(onceMs: number, stopAt: CronDate<T> | undefined): boolean {
+    return !!stopAt && onceMs >= stopAt.getTime() - this._stopAtRoundingMs;
+  }
+
+  /**
    * Check a pattern without creating a job. The pattern string and options are read as `new Cron()`
    * reads them, so a string with a `:` is an ISO 8601 date. The timezone is checked too, which
    * `new Cron()` only does at the first run. Never throws, and leaves `scheduledJobs` as it is.
@@ -247,16 +272,16 @@ class Cron<T = undefined> {
    */
   static validate(pattern: string | Date, options?: CronOptions<unknown>): CronValidation {
     try {
+      if (options !== void 0 && typeof options !== "object" && !isFunction(options)) {
+        throw new Error(
+          "Cron: Invalid argument passed for optionsIn. Should be one of function, or object (options).",
+        );
+      }
       const handled = CronOptionsHandler(options);
-      if (pattern instanceof Date || (typeof pattern === "string" && pattern.indexOf(":") > 0)) {
+      if (isDatePattern(pattern)) {
         new CronDate(pattern, handled.timezone ?? handled.utcOffset);
       } else {
-        new CronPattern(pattern, handled.timezone, {
-          mode: handled.mode,
-          alternativeWeekdays: handled.alternativeWeekdays,
-          sloppyRanges: handled.sloppyRanges,
-          fixedTimeRule: handled.fixedTimeRule,
-        });
+        new CronPattern(pattern as string, handled.timezone, handled);
       }
       if (handled.timezone) new CronDate(new Date(), handled.timezone);
       return { valid: true };
@@ -303,16 +328,18 @@ class Cron<T = undefined> {
 
     this.name = options?.name;
     const startAtIn = options?.startAt;
+    const stopAtIn = options?.stopAt;
     this.options = CronOptionsHandler<T>(options);
     if (startAtIn && this._startAt) {
-      this._startAtRoundingMs = this._startAt.getTime() -
-        new CronDate<T>(startAtIn, this.getTz()).getTime();
+      this._startAtRoundingMs = this._startAt.getTime() - this._toMs(startAtIn);
+    }
+    if (stopAtIn && this._stopAt) {
+      this._stopAtRoundingMs = this._stopAt.getTime() - this._toMs(stopAtIn);
     }
 
     // Check if we got a date, or a pattern supplied as first argument
     // Then set either this._states.once or this._states.pattern
-    const isDate = !!pattern &&
-      (pattern instanceof Date || ((typeof pattern === "string") && pattern.indexOf(":") > 0));
+    const isDate = isDatePattern(pattern);
 
     this._states = {
       kill: false,
@@ -323,20 +350,14 @@ class Cron<T = undefined> {
       currentTimeout: void 0,
       maxRuns: options ? this.options.maxRuns : void 0,
       paused: this.options.paused,
+      // A one-off job gets a placeholder pattern, in "auto" mode to avoid validation issues
       pattern: isDate
-        ? new CronPattern("* * * * *", undefined, { // Default pattern uses "auto" mode to avoid validation issues
-          mode: "auto",
-        })
-        : new CronPattern(pattern as string, this.options.timezone, {
-          mode: this.options.mode,
-          alternativeWeekdays: this.options.alternativeWeekdays,
-          sloppyRanges: this.options.sloppyRanges,
-          fixedTimeRule: this.options.fixedTimeRule,
-        }),
+        ? new CronPattern("* * * * *", undefined, { mode: "auto" })
+        : new CronPattern(pattern as string, this.options.timezone, this.options),
     };
 
     if (isDate) {
-      this._states.once = new CronDate<T>(pattern as Date | string, this.getTz());
+      this._states.once = new CronDate<T>(pattern, this.getTz());
     }
 
     // Only store the job in scheduledJobs if a name is specified in the options.
@@ -352,9 +373,15 @@ class Cron<T = undefined> {
     }
 
     // Allow shorthand scheduling
-    if (func !== void 0 && isCronCallback(func)) {
+    if (func !== void 0) {
       this.fn = func;
-      this.schedule();
+      try {
+        this.schedule();
+      } catch (error) {
+        // The caller never receives the job, so release its name and any timer here.
+        this.stop();
+        throw error;
+      }
     }
 
     return this;
@@ -367,7 +394,7 @@ class Cron<T = undefined> {
    * @returns The next run time as a Date object, or null if there is no next run.
    */
   public nextRun(prev?: CronDate<T> | Date | string | null): Date | null {
-    return this._nextTarget(prev, new Date());
+    return this._nextTarget(prev, new Date(), !!prev);
   }
 
   /**
@@ -381,19 +408,23 @@ class Cron<T = undefined> {
     if (this._states.maxRuns !== undefined && n > this._states.maxRuns) {
       n = this._states.maxRuns;
     }
-    const startingDate = previous || this._states.currentRun || undefined;
-    return this._enumerateRuns(n, startingDate, "next");
+    // Without a date, start from now like nextRun(), which counts the interval from the last run
+    return this._enumerateRuns(n, previous || undefined, "next", !!previous);
   }
 
   /**
-   * Find previous n runs before the supplied date (at least `interval` seconds before, if set). A
-   * run earlier in the same second as the reference is included.
+   * Find previous n runs before the supplied date. A run earlier in the same second as the
+   * reference is included. With `interval`, the runs are counted from `startAt`, or without it at
+   * least `interval` seconds back from the supplied date.
    *
    * @param n - Number of runs to enumerate
    * @param reference - Date to start from (defaults to now)
    * @returns - Previous n run times in reverse chronological order (most recent first)
    */
   public previousRuns(n: number, reference?: Date | string): Date[] {
+    if (this._startAt && this.options.interval && !this._states.once) {
+      return this._previousIntervalRuns(n, this._toMs(reference || new Date()), this._startAt);
+    }
     return this._enumerateRuns(n, reference || undefined, "previous");
   }
 
@@ -426,17 +457,20 @@ class Cron<T = undefined> {
     n: number,
     startDate: CronDate<T> | Date | string | undefined | null,
     direction: "next" | "previous",
+    fromStartDate = false,
   ): Date[] {
     const enumeration: Date[] = [];
     const now = new Date();
     let current: CronDate<T> | Date | string | undefined | null = startDate;
     while (n-- > 0) {
       const run = direction === "next"
-        ? this._nextTarget(current, now)
+        ? this._nextTarget(current, now, fromStartDate)
         : this._previousTarget(current, now);
       if (!run) break;
       enumeration.push(run);
       current = run;
+      // Only the supplied start date is a start date, the runs after it are previous runs
+      fromStartDate = false;
     }
     return enumeration;
   }
@@ -448,24 +482,16 @@ class Cron<T = undefined> {
    * @returns true if the date matches the pattern, false otherwise
    */
   public match(date: Date | string): boolean {
-    // Handle one-off jobs (created with a specific date/time)
-    if (this._states.once) {
-      const checkDate = new CronDate<T>(date, this.getTz());
-      // Strip milliseconds for comparison
-      checkDate.ms = 0;
-      const onceDate = new CronDate<T>(
-        this._states.once,
-        this.getTz(),
-      );
-      onceDate.ms = 0;
-      return checkDate.getTime() === onceDate.getTime();
-    }
-
-    // For pattern-based jobs, check if the date matches the pattern
-    const cronDate = new CronDate<T>(date, this.getTz());
-
     // Strip milliseconds (Croner operates on second precision)
+    const cronDate = new CronDate<T>(date, this.getTz());
     cronDate.ms = 0;
+
+    // A one-off job (created with a specific date/time) matches its date only
+    if (this._states.once) {
+      const onceDate = new CronDate<T>(this._states.once);
+      onceDate.ms = 0;
+      return cronDate.getTime() === onceDate.getTime();
+    }
 
     return cronDate.match(this._states.pattern, this.options);
   }
@@ -477,11 +503,8 @@ class Cron<T = undefined> {
    * @returns Original cron pattern, or undefined for date-based jobs
    */
   public getPattern(): string | undefined {
-    // If this is a one-off job (created with a date), there is no pattern
-    if (this._states.once) {
-      return void 0;
-    }
-    return this._states.pattern ? this._states.pattern.pattern : void 0;
+    // A one-off job (created with a date) has no pattern
+    return this._states.once ? void 0 : this._states.pattern.pattern;
   }
 
   /**
@@ -493,7 +516,7 @@ class Cron<T = undefined> {
    * @returns Description of the pattern, or undefined for date-based jobs
    */
   public describe(language: CronDescribeLanguage = english): string | undefined {
-    if (this._states.once || !this._states.pattern) return void 0;
+    if (this._states.once) return void 0;
     return describePattern(this._states.pattern, !!this.options.domAndDow, language);
   }
 
@@ -559,7 +582,7 @@ class Cron<T = undefined> {
    */
   public msToNext(prev?: CronDate<T> | Date | string): number | null {
     const now = new Date();
-    const next = this._nextTarget(prev, now);
+    const next = this._nextTarget(prev, now, !!prev);
     return next ? next.getTime() - this._toMs(prev ?? now) : null;
   }
 
@@ -710,27 +733,22 @@ class Cron<T = undefined> {
       this.getTz(),
     );
 
+    // Without the catch option, an error from the function is thrown to the caller. The option
+    // is read before the call, and the catch callback after the error.
+    const catchErrors = this.options.catch;
     try {
-      if (this.options.catch) {
+      if (this.fn !== undefined) {
+        await this.fn(this, this.options.context as T);
+      }
+    } catch (e) {
+      if (!catchErrors) throw e;
+      if (isFunction(this.options.catch)) {
         try {
-          if (this.fn !== undefined) {
-            await this.fn(this, this.options.context as T);
-          }
-        } catch (_e) {
-          if (isFunction(this.options.catch)) {
-            try {
-              Promise.resolve((this.options.catch as Function)(_e, this)).catch(() => {
-                // Ignore asynchronous callback errors without waiting for the callback to finish.
-              });
-            } catch (_catchError) {
-              // Silently ignore errors thrown by the catch callback so they do not disrupt the job execution flow or leave the blocking state stuck (including when protect is enabled).
-            }
-          }
-        }
-      } else {
-        // Trigger the function without catching
-        if (this.fn !== undefined) {
-          await this.fn(this, this.options.context as T);
+          Promise.resolve((this.options.catch as Function)(e, this)).catch(() => {
+            // Ignore asynchronous callback errors without waiting for the callback to finish.
+          });
+        } catch (_catchError) {
+          // Silently ignore errors thrown by the catch callback so they do not disrupt the job execution flow or leave the blocking state stuck (including when protect is enabled).
         }
       }
     } finally {
@@ -747,7 +765,10 @@ class Cron<T = undefined> {
    * Trigger a run manually
    */
   public async trigger() {
-    await this._trigger();
+    const run = this._trigger();
+    // The interval counts from this run too, so move a waiting run that would come too early
+    if (this.options.interval && this._states.currentTimeout !== undefined) this._schedule();
+    await run;
   }
 
   /**
@@ -797,6 +818,7 @@ class Cron<T = undefined> {
     previousRun?: CronDate<T> | Date | string | null,
     now?: Date,
     bounds?: { startAt?: CronDate<T>; stopAt?: CronDate<T> },
+    fromStartDate = false,
   ) {
     const startAt = bounds ? bounds.startAt : this._startAt;
     const stopAt = bounds ? bounds.stopAt : this._stopAt;
@@ -809,13 +831,42 @@ class Cron<T = undefined> {
       // With startAt in the future there is none, and the first run is the first match from startAt
       // on, not delayed by the interval
       hasPreviousRun = !!previousRun;
+    } else if (
+      fromStartDate && previousRun && startAt && this.options.interval && !this._states.once
+    ) {
+      // A reference date is a start date, not a run: with startAt, the runs sit on the grid
+      // counted from startAt, so find the last of them at or before the reference and count
+      // the interval from there, as the scheduler does
+      const referenceMs = this._toMs(previousRun);
+      if (referenceMs >= startAt.getTime()) {
+        const lastRun = this._calculatePreviousRun(startAt, new Date(referenceMs), true);
+        if (lastRun) {
+          previousRun = lastRun;
+          hasPreviousRun = true;
+        } else {
+          // The first run is still ahead of the reference, so the interval does not delay it
+          hasPreviousRun = false;
+        }
+      }
+    } else if (
+      !previousRun && this.options.interval && this._states.currentRun && !this._states.once
+    ) {
+      // Without a reference, the interval counts from the last run, as the scheduler does. If
+      // the run after it has passed, as when paused, the scheduler counts from now instead.
+      const lastRun = this._states.currentRun;
+      const nowMs = (now ?? new Date()).getTime();
+      const fromLastRun = lastRun.getTime() <= nowMs
+        ? this._findOccurrence(lastRun.getTime(), 1, true)
+        : null;
+      if (fromLastRun && fromLastRun.getTime() > nowMs) previousRun = lastRun;
     }
 
     // Search from the exact reference instant
     let referenceMs = this._toMs(previousRun ?? now ?? new Date());
 
-    // Previous run should never be before startAt
-    if (startAt && referenceMs < startAt.getTime()) {
+    // Only pattern searches need the rounded startAt. A one-off run can be earlier in that
+    // same second, so moving the reference back would return it again.
+    if (startAt && !this._states.once && referenceMs < startAt.getTime()) {
       referenceMs = startAt.getTime() - 1000;
       // A run before startAt does not count, so the interval does not delay the first run
       hasPreviousRun = false;
@@ -835,7 +886,7 @@ class Cron<T = undefined> {
       const onceMs = onceRun.getTime();
       const pastMs = referenceMs - onceMs;
       if (
-        this._isBeforeStartAt(onceMs, startAt) ||
+        this._isBeforeStartAt(onceMs, startAt) || this._isAtOrAfterStopAt(onceMs, stopAt) ||
         (this._states.currentRun && onceMs <= this._states.currentRun.getTime()) ||
         (isEnumerating ? pastMs >= 0 : pastMs > 1000 && !this.options.allowPast)
       ) {
@@ -874,7 +925,8 @@ class Cron<T = undefined> {
     const onceRun = this._onceRun();
     if (onceRun) {
       const onceMs = onceRun.getTime();
-      return !this._isBeforeStartAt(onceMs, bounds.startAt) && onceMs < referenceMs
+      return !this._isBeforeStartAt(onceMs, bounds.startAt) &&
+          !this._isAtOrAfterStopAt(onceMs, bounds.stopAt) && onceMs < referenceMs
         ? onceRun
         : null;
     }
@@ -1051,34 +1103,196 @@ class Cron<T = undefined> {
    * would have been between startAt and now. Returns undefined if the first run, the first
    * match from startAt on, is still ahead.
    */
-  private _calculatePreviousRun(startAt: CronDate<T>, now?: Date): CronDate<T> | undefined {
+  private _calculatePreviousRun(
+    startAt: CronDate<T>,
+    now?: Date,
+    fromDate = false,
+  ): CronDate<T> | undefined {
     const nowMs = new CronDate<T>(now, this.getTz()).getTime();
     if (startAt.getTime() > nowMs) return undefined;
 
     // The runs since startAt are the same on every call, so continue from the last one found
     // instead of walking all of them again. Start over if it is after now, as when the clock
     // went back or an iterator searches from an earlier time
-    const found = this._lastIntervalRun;
-    let previous: CronDate<T> | null;
-    if (found && found.startAtMs === startAt.getTime() && found.run.getTime() <= nowMs) {
-      previous = found.run;
-    } else {
+    // A start date given to nextRun() and the other methods can also continue from the last run
+    // before now, but keeps its own cache, so that it does not move the scheduler back to startAt
+    let previous: CronDate<T> | null = null;
+    const caches = fromDate
+      ? [this._lastIntervalRunFromDate, this._lastIntervalRun]
+      : [this._lastIntervalRun];
+    for (const found of caches) {
+      if (
+        found && found.startAtMs === startAt.getTime() && found.run.getTime() <= nowMs &&
+        (!previous || found.run.getTime() > previous.getTime())
+      ) {
+        previous = found.run;
+      }
+    }
+    if (!previous) {
       // startAt is not a run unless the pattern matches it, so start from the first match, as
       // _next does while startAt is still ahead
       previous = this._findOccurrence(startAt.getTime() - 1000, 1);
       if (previous === null || previous.getTime() > nowMs) return undefined;
     }
 
-    const intervalMs = this.options.interval! * 1000;
-    while (previous.getTime() + intervalMs <= nowMs) {
-      const next = this._findOccurrence(previous.getTime(), 1, true);
-      // A run after now has not happened yet, it is the next run
-      if (next === null || next.getTime() > nowMs) break;
-      previous = next;
-    }
-    this._lastIntervalRun = { startAtMs: startAt.getTime(), run: previous };
+    // A run after now has not happened yet, it is the next run
+    previous = this._intervalRunsBefore(previous, nowMs + 1, 1)[0];
+    const cache = { startAtMs: startAt.getTime(), run: previous };
+    if (fromDate) this._lastIntervalRunFromDate = cache;
+    else this._lastIntervalRun = cache;
     return previous;
   }
+
+  /**
+   * The last n runs before a reference when startAt and interval are set, most recent first. Which
+   * times those are depends on the runs before them, so walk forward from startAt, as the
+   * scheduler does, rather than back from the reference.
+   */
+  private _previousIntervalRuns(n: number, referenceMs: number, startAt: CronDate<T>): Date[] {
+    if (!(n > 0)) return [];
+    const startAtMs = startAt.getTime();
+    const endMs = Math.min(referenceMs, this._stopAt?.getTime() ?? Infinity);
+    const walk = (run: CronDate<T> | null) => this._intervalRunsBefore(run, endMs, n);
+
+    // Continue from the first run of an earlier call, if there are enough runs after it
+    const cached = this._lastIntervalRunFromDate;
+    let runs = cached && cached.startAtMs === startAtMs ? walk(cached.run) : [];
+    if (runs.length < n) runs = walk(this._findOccurrence(startAtMs - 1000, 1));
+    if (runs.length) this._lastIntervalRunFromDate = { startAtMs, run: runs[0] };
+    return runs.reverse().map((run) => run.getDate(false));
+  }
+
+  /**
+   * The last n runs before endMs, oldest first, when startAt and interval are set. Each run
+   * follows from the one before it, so they are found one at a time from a run on that grid.
+   *
+   * That is slow over a long time, so where the matches of the pattern repeat every day or week
+   * (see _repeatDays), whole cycles are skipped: once a run falls on the same time of the day or
+   * week as an earlier one, with the same UTC offset, the runs between them repeat for as long
+   * as the offset does not change. The interval is elapsed time, and the pattern is matched
+   * against the wall clock, so the cycles are only skipped where those two move together.
+   */
+  private _intervalRunsBefore(
+    first: CronDate<T> | null,
+    endMs: number,
+    n: number,
+    skip = true,
+  ): CronDate<T>[] {
+    const runs: CronDate<T>[] = [];
+    const intervalMs = this.options.interval! * 1000;
+    const periodMs = (skip ? this._repeatDays() ?? 0 : 0) * MS_PER_DAY;
+    const tz = this.getTz();
+    // The runs since the last skip, by UTC offset and time in the period
+    let seen: Map<number, { ms: number; index: number }> | undefined = periodMs
+      ? new Map()
+      : undefined;
+    // While the offset changes, look for a cycle from here on
+    let resumeMs = -Infinity;
+    let skipped = false;
+    let index = 0;
+    let run = first;
+    while (run && run.getTime() < endMs) {
+      const ms = run.getTime();
+      runs.push(run);
+      if (runs.length > n) runs.shift();
+
+      if (seen && ms >= resumeMs) {
+        const localMs = utcTime(run.year, run.month, run.day, run.hour, run.minute, run.second);
+        const key = (localMs - ms) / 1000 * 1e9 + ((localMs % periodMs) + periodMs) % periodMs;
+        const earlier = seen.get(key);
+        if (!earlier) {
+          if (seen.size < MAX_CYCLE_RUNS) seen.set(key, { ms, index });
+          else seen = undefined;
+        } else {
+          const cycleMs = ms - earlier.ms;
+          // Keep enough cycles ahead of endMs to find the last n runs in, and the offset the
+          // same from a margin before the cycle to a margin after the run skipped to
+          let limitMs = endMs - (Math.ceil(n / (index - earlier.index)) + 1) * cycleMs;
+          const changeMs = nextOffsetChange(
+            earlier.ms - CYCLE_MARGIN_MS,
+            limitMs + CYCLE_MARGIN_MS,
+            tz,
+          );
+          if (changeMs !== undefined) limitMs = Math.min(limitMs, changeMs - CYCLE_MARGIN_MS);
+          const cycles = Math.floor((limitMs - ms) / cycleMs);
+          seen.clear();
+          if (cycles > 0) {
+            run = new CronDate<T>(new Date(ms + cycles * cycleMs), tz);
+            runs.length = 0;
+            skipped = true;
+            continue;
+          }
+          if (changeMs === undefined) seen = undefined;
+          else resumeMs = changeMs + CYCLE_MARGIN_MS;
+        }
+      }
+
+      // The next run is at least the interval later
+      if (ms + intervalMs >= endMs) break;
+      run = this._findOccurrence(ms, 1, true);
+      index++;
+    }
+    // Too few runs were left after a skip, as when the offset changed shortly before endMs
+    if (skipped && runs.length < n) return this._intervalRunsBefore(first, endMs, n, false);
+    return runs;
+  }
+
+  /**
+   * How many days the matches of the pattern repeat after: 1 if every day matches the date
+   * fields, 7 if they only pick weekdays, or undefined if they depend on the day of the month, the
+   * month or the year
+   */
+  private _repeatDays(): number | undefined {
+    const pattern = this._states.pattern;
+    const all = (field: number[]) => field.every((value) => value === 1);
+    if (
+      !pattern.starYear || pattern.lastDayOfMonth || pattern.lastWeekday ||
+      pattern.nearestWeekdays.some((value) => value) || !all(pattern.day) || !all(pattern.month)
+    ) {
+      return undefined;
+    }
+    // A weekday matches every week, unlike the nth weekday of the month
+    const weekdays = pattern.dayOfWeek.slice(0, 7);
+    if (pattern.starDOW || weekdays.every((value) => value === ANY_OCCURRENCE)) return 1;
+    if (weekdays.every((value) => value === 0 || value === ANY_OCCURRENCE)) return 7;
+    return undefined;
+  }
+}
+
+/**
+ * The most runs _intervalRunsBefore looks through for a cycle, and how long before and after
+ * a skipped cycle the UTC offset must stay the same. The search for a run, and the DST rules in
+ * it, look up to a day around it.
+ */
+const MAX_CYCLE_RUNS = 100000;
+const CYCLE_MARGIN_MS = 2 * MS_PER_DAY;
+
+/**
+ * About when the UTC offset first changes between two instants: the first hour from fromMs with
+ * another offset, or toMs if only that has one. Undefined if every hour has the same offset, as
+ * no timezone changes its offset and back within an hour.
+ */
+function nextOffsetChange(
+  fromMs: number,
+  toMs: number,
+  tz: string | number | undefined,
+): number | undefined {
+  if (typeof tz === "number" || !(toMs > fromMs)) return undefined;
+  const offsetAt = (ms: number) => utcOffsetMs(new Date(ms), tz);
+  const offset = offsetAt(fromMs);
+  for (let ms = fromMs + MS_PER_HOUR;; ms += MS_PER_HOUR) {
+    const at = Math.min(ms, toMs);
+    if (offsetAt(at) !== offset) return at;
+    if (at === toMs) return undefined;
+  }
+}
+
+/**
+ * Whether the first argument of `new Cron()` is a date (a Date, or an ISO 8601 string, which has
+ * a `:`) rather than a cron pattern
+ */
+function isDatePattern(pattern: unknown): boolean {
+  return pattern instanceof Date || (typeof pattern === "string" && pattern.indexOf(":") > 0);
 }
 
 /**
@@ -1106,6 +1320,8 @@ class CronIterator<T = undefined> implements Iterator<Date, undefined>, Iterable
   private cron: Cron<T>;
   /** Last returned date, or the user supplied start date */
   private cursor!: Date | string | undefined;
+  /** Whether the cursor is still the user supplied start date, rather than a returned run */
+  private cursorIsStartDate!: boolean;
   /** Time of creation or reset, used as reference while there is no cursor */
   private now!: Date;
   private done!: boolean;
@@ -1134,12 +1350,14 @@ class CronIterator<T = undefined> implements Iterator<Date, undefined>, Iterable
       this.done = true;
       return { value: undefined, done: true };
     }
-    const nextDate = this.cron["_nextTarget"](this.cursor, this.now);
+    const nextDate = this.cron["_nextTarget"](this.cursor, this.now, this.cursorIsStartDate);
     if (nextDate === null) {
       this.done = true;
       return { value: undefined, done: true };
     }
-    this.cursor = nextDate;
+    // Keep the cursor independent of the mutable Date returned to the caller.
+    this.cursor = new Date(nextDate.getTime());
+    this.cursorIsStartDate = false;
     this.remainingRuns--;
     return { value: nextDate, done: false };
   }
@@ -1153,7 +1371,7 @@ class CronIterator<T = undefined> implements Iterator<Date, undefined>, Iterable
     if (this.done || this.remainingRuns <= 0) {
       return null;
     }
-    return this.cron["_nextTarget"](this.cursor, this.now);
+    return this.cron["_nextTarget"](this.cursor, this.now, this.cursorIsStartDate);
   }
 
   /**
@@ -1167,6 +1385,7 @@ class CronIterator<T = undefined> implements Iterator<Date, undefined>, Iterable
     this.cursor = newStartAt instanceof Date
       ? new Date(newStartAt.getTime())
       : newStartAt ?? undefined;
+    this.cursorIsStartDate = !!newStartAt;
     this.now = new Date();
     this.done = false;
     this.remainingRuns = this.initialMaxRuns;

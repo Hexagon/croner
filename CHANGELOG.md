@@ -5,6 +5,95 @@ All notable changes to Croner will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [11.2.1] - 2026-12-24
+
+### Changed
+
+- Internal clean-up of the source, with no change in behavior: shared helpers instead of
+  duplicated code, table-driven pattern validation, and dead code removed. `isNthWeekdayOfMonth`
+  computes the occurrence instead of counting day by day.
+- With `startAt` and `interval`, `previousRuns()`, `nextRun(date)` and the other methods that
+  take a date find the runs since `startAt` faster, with the same results. They went through every
+  run since `startAt`, about 4-8 seconds for a year of 5-minute runs. Where the pattern matches
+  the same times every day or every week, they now skip the days that repeat, except around DST
+  changes, and take about 0.4 seconds. Patterns that depend on the date, such as `0 0 1 * *`, are
+  walked as before (#553).
+
+### Fixed
+
+- Changing a `Date` returned by `enumerate().next()` no longer makes the iterator repeat or skip
+  runs. For example, setting a noon run to midnight could return the same noon run again (#561).
+- When scheduling a named job in the constructor fails, for example with an invalid timezone,
+  the job no longer stays in `scheduledJobs`. The same name can be used for a retry (#549).
+- A one-off date in the same second as a fractional `startAt` could be returned repeatedly by
+  `nextRuns()` and `enumerate()`. `nextRun()` and `msToNext()` now also return `null` for a
+  reference at or after that date. In a named timezone, a whole-second run before `startAt`
+  is excluded in both directions (#547).
+- `Cron.validate()` returned `{ valid: true }` for options that are not an object, such as a
+  timezone string (`Cron.validate("* * * * *", "Europe/Stockholm")`), a number or a boolean,
+  which `new Cron()` rejects. It now returns `{ valid: false, message }` with the constructor's
+  message (#524).
+- `describe()` called a step that does not divide its field evenly a constant interval: `*/21`
+  minutes was "At every 21 minutes." although the job runs at minutes 0, 21 and 42, so the gap
+  from :42 to the next :00 is 18 minutes. Such steps for seconds, minutes, hours and months now
+  list the values, "At minute 0, 21, and 42 past every hour." (#529).
+- With `startAt` and `interval`, `nextRun(date)`, `nextRuns(n, date)`, `msToNext(date)` and
+  `enumerate(date)` counted the interval from the given date, as if it were a run, and returned
+  times the job never runs at: with runs at 01:00, 03:00 and 05:00, `nextRun()` from 02:00 gave
+  04:00. They now count from the last run on the `startAt` grid at or before the date, as the
+  scheduler does, and give 03:00. Without `startAt` nothing changes (#527, #534).
+- A one-off date later in the same second as `stopAt` still ran, although `stopAt` is exclusive:
+  with `stopAt` at `12:00:00.300Z`, a job for `12:00:00.700Z` was returned by `nextRun()` and
+  `previousRuns()` and ran. A one-off date is now compared with `stopAt` as given, as it already
+  is with `startAt` (#541).
+- With `interval` and no `startAt`, `nextRun()` and `msToNext()` without a date counted the
+  interval from now instead of from the last run, so on a running job they gave a later time than
+  the job runs at, and `msToNext()` never went below the interval: with `interval: 5` and a run at
+  12:00:00, `nextRun()` at 12:00:02 gave 12:00:07 while the job ran at 12:00:05, and `nextRuns(1)`
+  gave 12:00:05. They now count from the last run, as the scheduler does (#542).
+- `nextRuns(n)` without a date started from the last run instead of from now, so after a pause
+  or a long run with `protect` it listed times that had already passed: a job that runs every minute
+  and last ran at 12:00 gave 12:01, 12:02 and 12:03 at 12:30, while `nextRun()` gave 12:31. It now
+  starts from now, like `nextRun()` and `enumerate()` (#543).
+- With `startAt` and `interval`, `previousRuns()` counted the interval back from the reference and
+  returned times the job never ran at: with runs at 01:00, 03:00, 05:00 and 07:00, it gave 06:00,
+  04:00 and 02:00 from 08:30, and left out 07:00 from 07:30. It now returns the runs counted from
+  `startAt`, as `nextRun()` does. Without `startAt` nothing changes (#550).
+- With `interval`, a run started by `trigger()` did not delay a scheduled run that was less than 30
+  seconds away, so the two could be closer than the interval: with `interval: 10` and a `trigger()`
+  7 seconds after a run, the next run came 3 seconds later, while `nextRun()` said 10. The interval
+  now counts from the manual run right away, as it already did for a run further away (#551).
+- `describe()` listed every day when the day-of-month or day-of-week field was written as a full
+  range: `0 0 1-31 * *` read "At 00:00, on day 1-31." and `0 0 * * 0-6` named all seven weekdays.
+  Both now read "At 00:00." like `*`. Under the default OR logic a full range also makes the other
+  day field irrelevant, so `0 0 15 * 0-6` reads "At 00:00."; with `domAndDow` it still reads
+  "At 00:00, on day 15." (#555).
+- An ISO 8601 string with an expanded year and no UTC offset, such as `+002026-01-01T12:00:00`,
+  was read as an exact instant in the host timezone instead of wall clock time in the timezone
+  or UTC offset of the job, because the hyphens of the date were taken for an offset. It now
+  reads like `2026-01-01T12:00:00` does. The same goes for a date without a time given as
+  `startAt`, such as `+002026-01-01`, which started the job at 09:00 in Asia/Tokyo instead of
+  00:00 (#558).
+
+### Documentation
+
+- The README says that with `interval` and no `startAt`, the date passed to `nextRun()`,
+  `nextRuns()`, `msToNext()` and `enumerate()` counts as the previous run, so the next run is at
+  least `interval` seconds after it (#527).
+
+### Known issues
+
+- With `startAt` and `interval`, `previousRuns()` now walks the runs since `startAt` (#550). For a
+  pattern that runs every second in a named timezone this can take minutes when `startAt` is far
+  back. `nextRun()` and the scheduler already had the same cost in 11.2.0 (#564).
+
+### Contributors
+
+Thanks to @FayazNoor (#541, #542, #543, #550, #551), @JonathaCosta10 (#524), @phatstraws (#533),
+@hussain301 (#534), @Daniel-Kim-Grata (#547), @rajvveer (#549), @akshaytheflash (#556),
+@baimocn (#558) and @salfetka-gold (#561) for their first contributions, and to @Abdodiab2005 for
+reporting #555.
+
 ## [11.2.0] - 2026-12-17
 
 ### Added

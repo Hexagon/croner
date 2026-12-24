@@ -10,13 +10,17 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
 import { Cron } from "../src/croner.ts";
+import { testEach } from "./utils.ts";
+
+// One reference for all comparisons, so that two calls cannot fall on each side of a second
+const now = new Date();
 
 test("? character: should behave as wildcard in seconds field", function () {
   const cron1 = new Cron("? * * * * *");
   const cron2 = new Cron("* * * * * *");
 
-  const run1 = cron1.nextRun();
-  const run2 = cron2.nextRun();
+  const run1 = cron1.nextRun(now);
+  const run2 = cron2.nextRun(now);
 
   assert(run1 !== null && run2 !== null, "Both patterns should work");
   assertEquals(run1.getTime(), run2.getTime(), "? should match same as *");
@@ -26,8 +30,8 @@ test("? character: should behave as wildcard in minutes field", function () {
   const cron1 = new Cron("0 ? * * * *");
   const cron2 = new Cron("0 * * * * *");
 
-  const run1 = cron1.nextRun();
-  const run2 = cron2.nextRun();
+  const run1 = cron1.nextRun(now);
+  const run2 = cron2.nextRun(now);
 
   assert(run1 !== null && run2 !== null, "Both patterns should work");
   assertEquals(run1.getTime(), run2.getTime(), "? should match same as *");
@@ -37,8 +41,8 @@ test("? character: should behave as wildcard in hours field", function () {
   const cron1 = new Cron("0 0 ? * * *");
   const cron2 = new Cron("0 0 * * * *");
 
-  const run1 = cron1.nextRun();
-  const run2 = cron2.nextRun();
+  const run1 = cron1.nextRun(now);
+  const run2 = cron2.nextRun(now);
 
   assert(run1 !== null && run2 !== null, "Both patterns should work");
   assertEquals(run1.getTime(), run2.getTime(), "? should match same as *");
@@ -48,8 +52,8 @@ test("? character: should behave as wildcard in day-of-month field", function ()
   const cron1 = new Cron("0 0 12 ? * *");
   const cron2 = new Cron("0 0 12 * * *");
 
-  const runs1 = cron1.nextRuns(5);
-  const runs2 = cron2.nextRuns(5);
+  const runs1 = cron1.nextRuns(5, now);
+  const runs2 = cron2.nextRuns(5, now);
 
   assertEquals(runs1.length, 5, "Should get 5 runs with ?");
   assertEquals(runs2.length, 5, "Should get 5 runs with *");
@@ -72,8 +76,8 @@ test("? character: should behave as wildcard in month field", function () {
   const cron1 = new Cron("0 0 12 1 ? *");
   const cron2 = new Cron("0 0 12 1 * *");
 
-  const runs1 = cron1.nextRuns(5);
-  const runs2 = cron2.nextRuns(5);
+  const runs1 = cron1.nextRuns(5, now);
+  const runs2 = cron2.nextRuns(5, now);
 
   assertEquals(runs1.length, 5, "Should get 5 runs with ?");
   assertEquals(runs2.length, 5, "Should get 5 runs with *");
@@ -96,8 +100,8 @@ test("? character: should behave as wildcard in day-of-week field", function () 
   const cron1 = new Cron("0 0 12 * * ?");
   const cron2 = new Cron("0 0 12 * * *");
 
-  const runs1 = cron1.nextRuns(10);
-  const runs2 = cron2.nextRuns(10);
+  const runs1 = cron1.nextRuns(10, now);
+  const runs2 = cron2.nextRuns(10, now);
 
   assertEquals(runs1.length, 10, "Should get 10 runs with ?");
   assertEquals(runs2.length, 10, "Should get 10 runs with *");
@@ -120,8 +124,8 @@ test("? character: should behave as wildcard in year field", function () {
   const cron1 = new Cron("0 0 12 1 1 * ?");
   const cron2 = new Cron("0 0 12 1 1 * *");
 
-  const runs1 = cron1.nextRuns(5);
-  const runs2 = cron2.nextRuns(5);
+  const runs1 = cron1.nextRuns(5, now);
+  const runs2 = cron2.nextRuns(5, now);
 
   assertEquals(runs1.length, 5, "Should get 5 runs with ?");
   assertEquals(runs2.length, 5, "Should get 5 runs with *");
@@ -144,8 +148,8 @@ test("? character: should work in all fields simultaneously", function () {
   const cron1 = new Cron("? ? ? ? ? ?");
   const cron2 = new Cron("* * * * * *");
 
-  const run1 = cron1.nextRun();
-  const run2 = cron2.nextRun();
+  const run1 = cron1.nextRun(now);
+  const run2 = cron2.nextRun(now);
 
   assert(run1 !== null && run2 !== null, "Both patterns should work");
   assertEquals(run1.getTime(), run2.getTime(), "All ? should match same as all *");
@@ -153,7 +157,7 @@ test("? character: should work in all fields simultaneously", function () {
 
 test("? character: should work with mixed ? and * in same pattern", function () {
   const cron = new Cron("? 30 * * * MON");
-  const runs = cron.nextRuns(5);
+  const runs = cron.nextRuns(5, now);
 
   assertEquals(runs.length, 5, "Should get 5 runs");
 
@@ -163,63 +167,30 @@ test("? character: should work with mixed ? and * in same pattern", function () 
   }
 });
 
-test("? character: should work with ranges", function () {
-  const cron1 = new Cron("0 0 12 1-5 ? *");
-  const cron2 = new Cron("0 0 12 1-5 * *");
-
-  const runs1 = cron1.nextRuns(10);
-  const runs2 = cron2.nextRuns(10);
-
-  for (let i = 0; i < 10; i++) {
-    assertEquals(
-      runs1[i].getTime(),
-      runs2[i].getTime(),
-      `Run ${i + 1} should match`,
-    );
-  }
-});
-
-test("? character: should work with stepping", function () {
-  const cron1 = new Cron("0 ?/15 * * * *");
-  const cron2 = new Cron("0 */15 * * * *");
-
-  const runs1 = cron1.nextRuns(5);
-  const runs2 = cron2.nextRuns(5);
-
-  for (let i = 0; i < 5; i++) {
-    assertEquals(
-      runs1[i].getTime(),
-      runs2[i].getTime(),
-      `Run ${i + 1} should match`,
-    );
-  }
-});
-
-test("? character: should work with comma-separated values", function () {
-  const cron1 = new Cron("0 ?/15 * * * *");
-  const cron2 = new Cron("0 */15 * * * *");
-
-  const runs1 = cron1.nextRuns(5);
-  const runs2 = cron2.nextRuns(5);
-
-  for (let i = 0; i < 5; i++) {
-    assertEquals(
-      runs1[i].getTime(),
-      runs2[i].getTime(),
-      `Run ${i + 1} should match`,
-    );
-  }
-});
-
-test("? character: multiple ? in same field should work like multiple *", function () {
+testEach<[string, string, number]>([
+  ["? character: should work with ranges", "0 0 12 1-5 ? *", "0 0 12 1-5 * *", 10],
+  ["? character: should work with stepping", "0 ?/15 * * * *", "0 */15 * * * *", 5],
+  [
+    "? character: should work with comma-separated values",
+    "0 0,15,30 12 ? * *",
+    "0 0,15,30 12 * * *",
+    5,
+  ],
   // This tests that global replace works correctly
-  const cron1 = new Cron("0 0 12 ? * ?");
-  const cron2 = new Cron("0 0 12 * * *");
+  [
+    "? character: multiple ? in same field should work like multiple *",
+    "0 0 12 ? * ?",
+    "0 0 12 * * *",
+    5,
+  ],
+], (pattern, pattern2, count) => {
+  const cron1 = new Cron(pattern);
+  const cron2 = new Cron(pattern2);
 
-  const runs1 = cron1.nextRuns(5);
-  const runs2 = cron2.nextRuns(5);
+  const runs1 = cron1.nextRuns(count, now);
+  const runs2 = cron2.nextRuns(count, now);
 
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < count; i++) {
     assertEquals(
       runs1[i].getTime(),
       runs2[i].getTime(),
@@ -232,8 +203,8 @@ test("? character: should work with + modifier in day-of-week", function () {
   const cron1 = new Cron("0 12 1 * +?");
   const cron2 = new Cron("0 12 1 * +*");
 
-  const runs1 = cron1.nextRuns(3);
-  const runs2 = cron2.nextRuns(3);
+  const runs1 = cron1.nextRuns(3, now);
+  const runs2 = cron2.nextRuns(3, now);
 
   // Both should match when 1st is any day of week (which is always true)
   for (let i = 0; i < 3; i++) {
@@ -264,8 +235,8 @@ test("? character: OCPS 1.4 compliance - should match wildcard behavior exactly"
     const cron1 = new Cron(questionPattern);
     const cron2 = new Cron(starPattern);
 
-    const run1 = cron1.nextRun();
-    const run2 = cron2.nextRun();
+    const run1 = cron1.nextRun(now);
+    const run2 = cron2.nextRun(now);
 
     assert(
       run1 !== null && run2 !== null,

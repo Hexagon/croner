@@ -21,12 +21,8 @@ test("toTZ respects DST (EDT)", () => {
   const d = new Date("2025-07-01T12:00:00Z"); // UTC
   const tp = toTZ(d, "America/New_York"); // EDT (UTC-4)
 
-  assertEquals(tp.y, 2025);
-  assertEquals(tp.m, 7);
-  assertEquals(tp.d, 1);
-  assertEquals(tp.h, 8); // 12:00Z -> 08:00 local
-  assertEquals(tp.i, 0);
-  assertEquals(tp.s, 0);
+  // 12:00Z -> 08:00 local
+  assertEquals([tp.y, tp.m, tp.d, tp.h, tp.i, tp.s], [2025, 7, 1, 8, 0, 0]);
 });
 
 test("fromTZ converts local time in tz to UTC Date (EST)", () => {
@@ -73,6 +69,37 @@ test("fromTZISO treats Z/offset ISO strings as absolute UTC", () => {
   // With explicit negative offset, should convert to UTC
   const d3 = fromTZISO("2025-01-15T12:34:56-03:00");
   assertEquals(d3.toISOString(), "2025-01-15T15:34:56.000Z");
+});
+
+test("fromTZISO reads an expanded year without an offset as local time in the provided tz", () => {
+  // +002026 is 2026. Its hyphens are part of the date, not a UTC offset, so without Z or an
+  // offset the string is wall clock time in the provided timezone, like 2026-01-15 is. Two
+  // zones, so the test fails on any host timezone if it is read as an exact instant instead
+  assertEquals(
+    fromTZISO("+002026-01-15T07:34:56", "America/New_York").toISOString(),
+    "2026-01-15T12:34:56.000Z",
+  );
+  assertEquals(
+    fromTZISO("+002026-01-15T12:34:56", "Asia/Tokyo").toISOString(),
+    "2026-01-15T03:34:56.000Z",
+  );
+  assertEquals(
+    fromTZISO("+002026-01-15", "Asia/Tokyo").toISOString(),
+    "2026-01-14T15:00:00.000Z",
+  );
+  // Z and an offset still make it an exact instant
+  assertEquals(
+    fromTZISO("+002026-01-15T12:34:56Z", "Asia/Tokyo").toISOString(),
+    "2026-01-15T12:34:56.000Z",
+  );
+  assertEquals(
+    fromTZISO("+002026-01-15T12:34:56+02:00", "Asia/Tokyo").toISOString(),
+    "2026-01-15T10:34:56.000Z",
+  );
+  assertEquals(
+    fromTZISO("+002026-01-15T12:34:56-03:00").toISOString(),
+    "2026-01-15T15:34:56.000Z",
+  );
 });
 
 test("fromTZISO keeps milliseconds", () => {

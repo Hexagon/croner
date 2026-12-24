@@ -1,7 +1,7 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
 import { Cron } from "../src/croner.ts";
-import { timeout } from "./utils.ts";
+import { shouldNotThrow, shouldThrow, timeout } from "./utils.ts";
 
 test("name should be undefined if it's not specified", function () {
   const scheduler = new Cron("* * * * * *");
@@ -14,29 +14,57 @@ test("name should be defined if it's specified", function () {
   assertEquals(scheduler.name, uniqueName);
 });
 
-test("Valid startAt with DateTime string should not throw", function () {
-  let scheduler = new Cron("0 0 12 * * *", { startAt: "2016-12-01 00:00:00" });
-  scheduler.nextRun();
-});
+shouldNotThrow([
+  [
+    "Valid startAt with DateTime string should not throw",
+    () => new Cron("0 0 12 * * *", { startAt: "2016-12-01 00:00:00" }).nextRun(),
+  ],
+  [
+    "startAt with Date string should not throw (treated like local 00:00:00)",
+    () => new Cron("0 0 12 * * *", { startAt: "2016-12-01" }).nextRun(),
+  ],
+  [
+    "Valid stopAt with DateTime string should not throw",
+    () => new Cron("0 0 12 * * *", { stopAt: "2016-12-01 00:00:00" }).nextRun(),
+  ],
+  [
+    "Valid stopAt with Date string should not throw",
+    () => new Cron("0 0 12 * * *", { stopAt: "2016-12-01" }).nextRun(),
+  ],
+  ["Valid unref should not throw", () => new Cron("0 0 12 * * *", { unref: true }).nextRun()],
+  ["Valid utc offset should not throw", () => new Cron("0 0 12 * * *", { utcOffset: -120 })],
+]);
 
-test("startAt with Date string should not throw (treated like local 00:00:00)", function () {
-  let scheduler = new Cron("0 0 12 * * *", { startAt: "2016-12-01" });
-  scheduler.nextRun();
-});
-
-test("Invalid startat should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("0 0 12 * * *", { startAt: "hellu throw" });
-    scheduler.nextRun();
-  });
-});
-
-test("startAt with time only should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("0 0 12 * * *", { startAt: "00:35:00" });
-    scheduler.nextRun();
-  });
-});
+shouldThrow([
+  [
+    "Invalid startat should throw",
+    () => new Cron("0 0 12 * * *", { startAt: "hellu throw" }).nextRun(),
+  ],
+  [
+    "startAt with time only should throw",
+    () => new Cron("0 0 12 * * *", { startAt: "00:35:00" }).nextRun(),
+  ],
+  [
+    "Invalid stopAt should throw",
+    () => new Cron("0 0 12 * * *", { stopAt: "hellu throw" }).nextRun(),
+  ],
+  [
+    "Invalid unref should throw",
+    //@ts-ignore Invalid option
+    () => new Cron("0 0 12 * * *", { unref: "hellu throw" }).nextRun(),
+  ],
+  //@ts-ignore Invalid option is expected
+  ["Invalid utc offset should throw", () => new Cron("0 0 12 * * *", { utcOffset: "hello" })],
+  ["Out of bounds utc offset should throw", () => new Cron("0 0 12 * * *", { utcOffset: 3000 })],
+  [
+    "Combining utcOffset with timezone should throw",
+    () => new Cron("0 0 12 * * *", { utcOffset: 60, timezone: "Europe/Stockholm" }),
+  ],
+  [
+    "stopAt with time only should throw",
+    () => new Cron("0 0 12 * * *", { stopAt: "00:35:00" }).nextRun(),
+  ],
+]);
 
 test("Valid stopAt with Date should not throw", function () {
   let dayBefore = new Date(new Date().getTime() - 24 * 60 * 60 * 1000), // Subtract one day
@@ -44,34 +72,6 @@ test("Valid stopAt with Date should not throw", function () {
   scheduler.nextRun();
 });
 
-test("Valid stopAt with DateTime string should not throw", function () {
-  let scheduler = new Cron("0 0 12 * * *", { stopAt: "2016-12-01 00:00:00" });
-  scheduler.nextRun();
-});
-
-test("Valid stopAt with Date string should not throw", function () {
-  let scheduler = new Cron("0 0 12 * * *", { stopAt: "2016-12-01" });
-  scheduler.nextRun();
-});
-
-test("Invalid stopAt should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("0 0 12 * * *", { stopAt: "hellu throw" });
-    scheduler.nextRun();
-  });
-});
-
-test("Invalid unref should throw", function () {
-  assertThrows(() => {
-    //@ts-ignore Invalid option
-    let scheduler = new Cron("0 0 12 * * *", { unref: "hellu throw" });
-    scheduler.nextRun();
-  });
-});
-test("Valid unref should not throw", function () {
-  let scheduler = new Cron("0 0 12 * * *", { unref: true });
-  scheduler.nextRun();
-});
 test("Setting unref to true should work", function () {
   let scheduler = new Cron("0 0 12 * * *", { unref: true }, () => {});
   scheduler.nextRun();
@@ -82,25 +82,6 @@ test("Undefined unref should set unref to false", function () {
   let scheduler = new Cron("0 0 12 * * *");
   scheduler.nextRun();
   assertEquals(scheduler.options.unref, false);
-});
-test("Valid utc offset should not throw", function () {
-  new Cron("0 0 12 * * *", { utcOffset: -120 });
-});
-test("Invalid utc offset should throw", function () {
-  assertThrows(() => {
-    //@ts-ignore Invalid option is expected
-    new Cron("0 0 12 * * *", { utcOffset: "hello" });
-  });
-});
-test("Out of bounds utc offset should throw", function () {
-  assertThrows(() => {
-    new Cron("0 0 12 * * *", { utcOffset: 3000 });
-  });
-});
-test("Combining utcOffset with timezone should throw", function () {
-  assertThrows(() => {
-    new Cron("0 0 12 * * *", { utcOffset: 60, timezone: "Europe/Stockholm" });
-  });
 });
 test("startAt and stopAt with a day past the end of its month should throw", function () {
   assertThrows(() => new Cron("0 9 * * *", { startAt: "2026-04-31T00:00:00", paused: true }));
@@ -123,12 +104,6 @@ test("startAt and stopAt with a day past the end of its month should throw", fun
   );
 });
 
-test("stopAt with time only should throw", function () {
-  assertThrows(() => {
-    let scheduler = new Cron("0 0 12 * * *", { stopAt: "00:35:00" });
-    scheduler.nextRun();
-  });
-});
 test("0 0 0 * * * with startdate yesterday should return tomorrow, at 12:00:00", function () {
   let dayBefore = new Date(new Date().getTime() - 24 * 60 * 60 * 1000), // Subtract one day
     nextDay = new Date(new Date().getTime() + 24 * 60 * 60 * 1000), // Add two days
@@ -195,6 +170,115 @@ test("Valid interval should give correct run times", function () {
   assertEquals(nextRuns[1].getHours(), 0);
   assertEquals(nextRuns[1].getMinutes(), 3);
   assertEquals(nextRuns[1].getSeconds(), 0);
+});
+
+test("nextRuns from a date after startAt stays on the startAt grid with interval", function () {
+  // The job runs at 01:00, 03:00, 05:00 and so on Europe/Stockholm time, so searching from
+  // 02:00 should give 03:00, not 02:00 plus the interval
+  const job = new Cron("0 * * * *", {
+    interval: 7200,
+    startAt: "2026-06-01T01:00:00",
+    timezone: "Europe/Stockholm",
+  });
+  const iso = (dates: Date[]) => dates.map((d) => d.toISOString());
+  assertEquals(iso(job.nextRuns(3, new Date("2026-06-01T00:00:00Z"))), [
+    "2026-06-01T01:00:00.000Z",
+    "2026-06-01T03:00:00.000Z",
+    "2026-06-01T05:00:00.000Z",
+  ]);
+  assertEquals(
+    job.nextRun(new Date("2026-06-01T00:00:00Z"))?.toISOString(),
+    "2026-06-01T01:00:00.000Z",
+  );
+  // Searching from before startAt gives the same grid
+  assertEquals(iso(job.nextRuns(3, new Date("2026-05-31T20:00:00Z"))), [
+    "2026-05-31T23:00:00.000Z",
+    "2026-06-01T01:00:00.000Z",
+    "2026-06-01T03:00:00.000Z",
+  ]);
+});
+
+test("nextRun, msToNext and enumerate from a start date follow the startAt grid with interval", function () {
+  // Runs at 23:00, 01:00, 03:00 and so on UTC, every two hours from startAt
+  const job = new Cron("0 * * * *", {
+    interval: 7200,
+    startAt: "2026-06-01T01:00:00",
+    timezone: "Europe/Stockholm",
+  });
+  // A reference on a run counts the interval from that run
+  assertEquals(
+    job.nextRun(new Date("2026-06-01T01:00:00Z"))?.toISOString(),
+    "2026-06-01T03:00:00.000Z",
+  );
+  // A late reference, as a run that started late, stays on the grid
+  assertEquals(
+    job.nextRun(new Date("2026-06-01T01:10:00Z"))?.toISOString(),
+    "2026-06-01T03:00:00.000Z",
+  );
+  assertEquals(job.msToNext(new Date("2026-06-01T00:00:00Z")), 3600 * 1000);
+
+  const iterator = job.enumerate(new Date("2026-06-01T00:00:00Z"));
+  assertEquals(iterator.peek()?.toISOString(), "2026-06-01T01:00:00.000Z");
+  assertEquals(iterator.next().value?.toISOString(), "2026-06-01T01:00:00.000Z");
+  assertEquals(iterator.next().value?.toISOString(), "2026-06-01T03:00:00.000Z");
+  iterator.reset(new Date("2026-06-01T02:00:00Z"));
+  assertEquals(iterator.next().value?.toISOString(), "2026-06-01T03:00:00.000Z");
+  assertEquals(iterator.next().value?.toISOString(), "2026-06-01T05:00:00.000Z");
+});
+
+test("nextRun from a start date with startAt and interval does not depend on earlier searches", function () {
+  const job = new Cron("0 * * * *", {
+    interval: 7200,
+    startAt: "2026-06-01T01:00:00",
+    timezone: "Europe/Stockholm",
+  });
+  assertEquals(
+    job.nextRun(new Date("2026-06-10T00:00:00Z"))?.toISOString(),
+    "2026-06-10T01:00:00.000Z",
+  );
+  assertEquals(
+    job.nextRun(new Date("2026-06-01T00:00:00Z"))?.toISOString(),
+    "2026-06-01T01:00:00.000Z",
+  );
+  assertEquals(
+    job.nextRun(new Date("2026-06-10T02:00:00Z"))?.toISOString(),
+    "2026-06-10T03:00:00.000Z",
+  );
+});
+
+test("nextRun from a start date with startAt and interval leaves the scheduler's last run as it is", function () {
+  // The scheduler continues from the last run before now that it found, instead of walking all
+  // runs from startAt again. A search from a start date must not move that run.
+  const startAt = new Date(Date.now() - 3 * 86400 * 1000);
+  const job = new Cron("* * * * *", { interval: 300, startAt });
+  // deno-lint-ignore no-explicit-any
+  const lastRun = () => (job as any)._lastIntervalRun?.run.getTime();
+  const next = job.nextRun()?.getTime();
+  const before = lastRun();
+  assertEquals(typeof before, "number");
+  job.nextRun(new Date(Date.now() + 86400 * 1000));
+  job.nextRun(new Date(startAt.getTime() + 3600 * 1000));
+  job.nextRuns(3, new Date(Date.now() + 7200 * 1000));
+  assertEquals(lastRun(), before);
+  assertEquals(job.nextRun()?.getTime(), next);
+});
+
+test("nextRun from a start date stays on the startAt grid with interval across a DST change", function () {
+  // Stockholm moves from 02:00 to 03:00 on 2026-03-29 (01:00 UTC). The interval counts elapsed
+  // time, so the runs are 22:00, 00:00, 02:00 and 04:00 UTC
+  const job = new Cron("0 * * * *", {
+    interval: 7200,
+    startAt: "2026-03-28T23:00:00",
+    timezone: "Europe/Stockholm",
+  });
+  assertEquals(
+    job.nextRun(new Date("2026-03-29T01:30:00Z"))?.toISOString(),
+    "2026-03-29T02:00:00.000Z",
+  );
+  assertEquals(
+    job.nextRuns(2, new Date("2026-03-29T02:30:00Z")).map((d) => d.toISOString()),
+    ["2026-03-29T04:00:00.000Z", "2026-03-29T06:00:00.000Z"],
+  );
 });
 
 test("The number of run times returned by enumerate() should not be more than maxRuns", function () {
@@ -358,6 +442,70 @@ test("Valid interval starting in the past should continue from the last run foun
   }
 });
 
+test("nextRun() and msToNext() count the interval from the last run", async function () {
+  const RealDate = Date;
+  let now = RealDate.parse("2026-03-07T12:00:00.000Z");
+  globalThis.Date = new Proxy(RealDate, {
+    construct(target, args, newTarget) {
+      return Reflect.construct(target, args.length === 0 ? [now] : args, newTarget);
+    },
+    get(target, property, receiver) {
+      return property === "now" ? () => now : Reflect.get(target, property, receiver);
+    },
+  }) as DateConstructor;
+
+  try {
+    const job = new Cron("* * * * * *", { timezone: "UTC", interval: 5 });
+    await job.trigger();
+
+    // The run is at 12:00:05, five seconds after the last one, wherever in between we ask
+    for (const elapsed of [0, 2_000, 4_000]) {
+      now = RealDate.parse("2026-03-07T12:00:00.000Z") + elapsed;
+      assertEquals(job.nextRun()?.toISOString(), "2026-03-07T12:00:05.000Z", `${elapsed} ms`);
+      assertEquals(job.msToNext(), 5_000 - elapsed, `${elapsed} ms`);
+      assertEquals(job.nextRuns(1), [job.nextRun()], `${elapsed} ms`);
+    }
+
+    // Once that time has passed, as when the job is paused, the interval counts from now, as the
+    // scheduler does
+    now = RealDate.parse("2026-03-07T12:00:12.000Z");
+    assertEquals(job.nextRun()?.toISOString(), "2026-03-07T12:00:17.000Z");
+  } finally {
+    globalThis.Date = RealDate;
+  }
+});
+
+test("nextRuns() without a date starts from now, not from the last run", async function () {
+  const RealDate = Date;
+  let now = RealDate.parse("2026-03-07T12:00:00.000Z");
+  globalThis.Date = new Proxy(RealDate, {
+    construct(target, args, newTarget) {
+      return Reflect.construct(target, args.length === 0 ? [now] : args, newTarget);
+    },
+    get(target, property, receiver) {
+      return property === "now" ? () => now : Reflect.get(target, property, receiver);
+    },
+  }) as DateConstructor;
+
+  try {
+    for (const interval of [0, 120]) {
+      now = RealDate.parse("2026-03-07T12:00:00.000Z");
+      const job = new Cron("0 * * * * *", { timezone: "UTC", interval });
+      await job.trigger();
+
+      // The last run was half an hour ago, as when the job has been paused
+      now = RealDate.parse("2026-03-07T12:30:20.000Z");
+      const runs = job.nextRuns(3);
+      assertEquals(runs[0], job.nextRun(), `interval ${interval}`);
+      const iterator = job.enumerate();
+      assertEquals(runs, [1, 2, 3].map(() => iterator.next().value), `interval ${interval}`);
+      assertEquals(runs[0] > new RealDate(now), true, `interval ${interval}`);
+    }
+  } finally {
+    globalThis.Date = RealDate;
+  }
+});
+
 for (const pattern of ["0 0 0 1 1 * 2020", "0 0 0 29 2 * 2021"]) {
   test(`Exhausted interval with startAt should return no runs: ${pattern}`, function () {
     const scheduler = new Cron(pattern, {
@@ -382,8 +530,7 @@ for (const pattern of ["0 0 0 1 1 * 2020", "0 0 0 29 2 * 2021"]) {
     });
 
     try {
-      assertEquals(scheduler.isRunning(), false);
-      assertEquals(scheduler.currentRun(), null);
+      assertEquals([scheduler.isRunning(), scheduler.currentRun()], [false, null]);
     } finally {
       scheduler.stop();
     }
@@ -584,6 +731,64 @@ test("A one-off date in the same second as startAt runs unless it is before star
       assertEquals(at.nextRun(reference)?.toISOString(), "2026-06-10T12:00:00.300Z", label);
       const before = new Cron("2026-06-10T12:00:00.299Z", { ...tz, paused: true, startAt });
       assertEquals(before.nextRun(reference), null, label);
+    }
+  }
+});
+
+test("A one-off date in the same second as startAt is returned only once", function () {
+  const startAt = "2026-06-10T12:00:00.300Z";
+  for (const once of [startAt, "2026-06-10T12:00:00.700Z"]) {
+    const job = new Cron(once, { paused: true, startAt });
+    const before = new Date(Date.parse(once) - 1);
+    const after = new Date(Date.parse(once) + 1);
+
+    assertEquals(job.msToNext(before), 1);
+    assertEquals(job.nextRun(once), null);
+    assertEquals(job.msToNext(after), null);
+    assertEquals(job.nextRuns(3, before), [new Date(once)]);
+    assertEquals(job.previousRuns(3, after), [new Date(once)]);
+
+    const iterator = job.enumerate(before);
+    assertEquals(iterator.next().value, new Date(once));
+    assertEquals(iterator.peek(), null);
+    assertEquals(iterator.next().done, true);
+  }
+});
+
+test("A whole-second one-off run in a named timezone cannot precede startAt", function () {
+  const before = new Date("2026-06-10T11:59:59.999Z");
+  const after = new Date("2026-06-10T12:00:01.001Z");
+  for (const timezone of ["UTC", "Europe/Stockholm"]) {
+    const options = { timezone, paused: true, startAt: "2026-06-10T12:00:00.300Z" };
+    // Named zones run on whole seconds, so both dates would run at .000, before startAt.
+    for (const once of ["2026-06-10T12:00:00.299Z", "2026-06-10T12:00:00.700Z"]) {
+      const job = new Cron(once, options);
+      assertEquals(job.nextRuns(3, before), []);
+      assertEquals(job.previousRuns(3, after), []);
+      assertEquals(job.msToNext(before), null);
+      assertEquals(job.enumerate(before).next().done, true);
+    }
+    const next = new Date("2026-06-10T12:00:01Z");
+    const job = new Cron(next, options);
+    assertEquals(job.nextRuns(3, before), [next]);
+    assertEquals(job.previousRuns(3, after), [next]);
+  }
+});
+
+test("A one-off date in the same second as stopAt runs only if it is before stopAt", function () {
+  const reference = new Date("2026-06-10T00:00:00Z");
+  const after = new Date("2026-06-11T00:00:00Z");
+  for (const tz of [{}, { utcOffset: 60 }]) {
+    for (const stopAt of ["2026-06-10T12:00:00.300Z", new Date("2026-06-10T12:00:00.300Z")]) {
+      const label = `${JSON.stringify(tz)} ${String(stopAt)}`;
+      const before = new Cron("2026-06-10T12:00:00.299Z", { ...tz, paused: true, stopAt });
+      assertEquals(before.nextRun(reference)?.toISOString(), "2026-06-10T12:00:00.299Z", label);
+      assertEquals(before.previousRuns(1, after).length, 1, label);
+      for (const once of ["2026-06-10T12:00:00.300Z", "2026-06-10T12:00:00.700Z"]) {
+        const stopped = new Cron(once, { ...tz, paused: true, stopAt });
+        assertEquals(stopped.nextRun(reference), null, `${label} ${once}`);
+        assertEquals(stopped.previousRuns(1, after), [], `${label} ${once}`);
+      }
     }
   }
 });
