@@ -5,7 +5,7 @@ All notable changes to Croner will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [11.2.1] - 2026-12-24
 
 ### Changed
 
@@ -22,13 +22,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - Changing a `Date` returned by `enumerate().next()` no longer makes the iterator repeat or skip
-  runs. For example, setting a noon run to midnight could return the same noon run again.
+  runs. For example, setting a noon run to midnight could return the same noon run again (#561).
 - When scheduling a named job in the constructor fails, for example with an invalid timezone,
-  the job no longer stays in `scheduledJobs`. The same name can be used for a retry.
+  the job no longer stays in `scheduledJobs`. The same name can be used for a retry (#549).
 - A one-off date in the same second as a fractional `startAt` could be returned repeatedly by
   `nextRuns()` and `enumerate()`. `nextRun()` and `msToNext()` now also return `null` for a
   reference at or after that date. In a named timezone, a whole-second run before `startAt`
-  is excluded in both directions.
+  is excluded in both directions (#547).
 - `Cron.validate()` returned `{ valid: true }` for options that are not an object, such as a
   timezone string (`Cron.validate("* * * * *", "Europe/Stockholm")`), a number or a boolean,
   which `new Cron()` rejects. It now returns `{ valid: false, message }` with the constructor's
@@ -58,11 +58,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - With `startAt` and `interval`, `previousRuns()` counted the interval back from the reference and
   returned times the job never ran at: with runs at 01:00, 03:00, 05:00 and 07:00, it gave 06:00,
   04:00 and 02:00 from 08:30, and left out 07:00 from 07:30. It now returns the runs counted from
-  `startAt`, as `nextRun()` does. Without `startAt` nothing changes.
+  `startAt`, as `nextRun()` does. Without `startAt` nothing changes (#550).
 - With `interval`, a run started by `trigger()` did not delay a scheduled run that was less than 30
   seconds away, so the two could be closer than the interval: with `interval: 10` and a `trigger()`
   7 seconds after a run, the next run came 3 seconds later, while `nextRun()` said 10. The interval
-  now counts from the manual run right away, as it already did for a run further away.
+  now counts from the manual run right away, as it already did for a run further away (#551).
 - `describe()` listed every day when the day-of-month or day-of-week field was written as a full
   range: `0 0 1-31 * *` read "At 00:00, on day 1-31." and `0 0 * * 0-6` named all seven weekdays.
   Both now read "At 00:00." like `*`. Under the default OR logic a full range also makes the other
@@ -73,13 +73,26 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   or UTC offset of the job, because the hyphens of the date were taken for an offset. It now
   reads like `2026-01-01T12:00:00` does. The same goes for a date without a time given as
   `startAt`, such as `+002026-01-01`, which started the job at 09:00 in Asia/Tokyo instead of
-  00:00.
+  00:00 (#558).
 
 ### Documentation
 
 - The README says that with `interval` and no `startAt`, the date passed to `nextRun()`,
   `nextRuns()`, `msToNext()` and `enumerate()` counts as the previous run, so the next run is at
   least `interval` seconds after it (#527).
+
+### Known issues
+
+- With `startAt` and `interval`, `previousRuns()` now walks the runs since `startAt` (#550). For a
+  pattern that runs every second in a named timezone this can take minutes when `startAt` is far
+  back. `nextRun()` and the scheduler already had the same cost in 11.2.0 (#564).
+
+### Contributors
+
+Thanks to @FayazNoor (#541, #542, #543, #550, #551), @JonathaCosta10 (#524), @phatstraws (#533),
+@hussain301 (#534), @Daniel-Kim-Grata (#547), @rajvveer (#549), @akshaytheflash (#556),
+@baimocn (#558) and @salfetka-gold (#561) for their first contributions, and to @Abdodiab2005 for
+reporting #555.
 
 ## [11.2.0] - 2026-12-17
 
