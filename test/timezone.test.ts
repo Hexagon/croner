@@ -542,7 +542,10 @@ test("An expanded-year ISO string without an offset should be read in the job ti
     [{ utcOffset: -300 }, "2026-01-01T17:00:00.000Z"],
   ];
   for (const [options, expected] of cases) {
-    assertEquals(new Cron("+002026-01-01T12:00:00", { ...options, paused: true }).getOnce()?.toISOString(), expected);
+    assertEquals(
+      new Cron("+002026-01-01T12:00:00", { ...options, paused: true }).getOnce()?.toISOString(),
+      expected,
+    );
   }
   // A date without a time is 00:00:00 in the job timezone, expanded year or not
   const job = new Cron("0 0 0 * * *", {
