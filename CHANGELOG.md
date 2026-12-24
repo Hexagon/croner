@@ -61,6 +61,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   seconds away, so the two could be closer than the interval: with `interval: 10` and a `trigger()`
   7 seconds after a run, the next run came 3 seconds later, while `nextRun()` said 10. The interval
   now counts from the manual run right away, as it already did for a run further away.
+- `describe()` listed every day when the day-of-month or day-of-week field was written as a full
+  range: `0 0 1-31 * *` read "At 00:00, on day 1-31." and `0 0 * * 0-6` named all seven weekdays.
+  Both now read "At 00:00." like `*`. Under the default OR logic a full range also makes the other
+  day field irrelevant, so `0 0 15 * 0-6` reads "At 00:00."; with `domAndDow` it still reads
+  "At 00:00, on day 15." (#555).
 
 ### Documentation
 

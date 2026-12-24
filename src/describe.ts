@@ -361,16 +361,31 @@ function describeDay(
   domAndDow: boolean,
   lang: CronDescribeLanguage,
 ): string {
-  if (pattern.starDOM && pattern.starDOW) return "";
-  if (pattern.starDOW) return lang.onPhrase(describeDayOfMonth(pattern, lang));
+  // A full range such as "1-31" or "0-6" matches every day, like "*"
+  const fullDOM = pattern.day.every((value) => value !== 0);
+  const fullDOW = pattern.dayOfWeek.slice(0, 7).every((value) => value === ANY_OCCURRENCE);
+
+  if (pattern.starDOW) {
+    return fullDOM ? "" : lang.onPhrase(describeDayOfMonth(pattern, lang));
+  }
+
   const dowParts = describeDayOfWeek(pattern, lang);
   const dow = textList(dowParts, lang);
-  if (pattern.starDOM) return lang.onPhrase(dow);
+  if (pattern.starDOM) return fullDOW ? "" : lang.onPhrase(dow);
+
+  const andLogic = domAndDow || pattern.useAndLogic;
+  // Under OR logic a full range makes the other day field irrelevant, because every day
+  // matches it. Under AND logic it adds no restriction, and the other field still decides.
+  if (fullDOM || fullDOW) {
+    if (!andLogic || (fullDOM && fullDOW)) return "";
+    return lang.onPhrase(fullDOM ? dow : describeDayOfMonth(pattern, lang));
+  }
+
   const dom = lang.onPhrase(describeDayOfMonth(pattern, lang));
   // One part can name several weekdays, "Monday and Friday", and a day is only one of them
   const multipleDow = dowParts.length > 1 ||
     pattern.dayOfWeek.slice(0, 7).filter(Boolean).length > 1;
-  if (domAndDow || pattern.useAndLogic) {
+  if (andLogic) {
     return `${dom} ${multipleDow ? lang.ifAlsoOneOf(dow) : lang.ifAlso(dow)}`;
   }
   const domCount = pattern.day.filter(Boolean).length +
