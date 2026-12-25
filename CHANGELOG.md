@@ -9,6 +9,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `new CronDate(cronDate, tz)` ignored the target timezone or UTC offset and kept the input
+  `CronDate`'s timezone instead. Passing a different `tz` now converts the date to that timezone
+  or offset while preserving milliseconds; omitting `tz` still copies the original timezone.
 - With `startAt` and `interval`, `nextRun()`, `nextRuns(n)`, `enumerate()` and `msToNext()` without
   a date gave a run that the scheduler skips because it is too close to a manual `trigger()`: with a
   run every other Friday and a `trigger()` the day before one, `nextRun()` gave that Friday, while
