@@ -22,6 +22,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - With `interval` but no `startAt`, a job stood still when the clock was set back, until the clock
   had passed the last run again. It now runs at the next match.
 
+### Documentation
+
+- Corrected the README for `startAt` with `interval`. A matching `startAt` is included.
+  The interval counts from the first match (#494).
+
 ## [11.2.1] - 2026-12-24
 
 ### Changed
