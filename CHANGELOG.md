@@ -29,6 +29,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with `startAt`.
 - With `interval` but no `startAt`, a job stood still when the clock was set back, until the clock
   had passed the last run again. It now runs at the next match.
+- `previousRun()` went back to an earlier run when runs overlapped and the earlier one finished
+  last: with runs started at 12:00 and 12:01, it gave 12:01 and then 12:00 once the first run was
+  done. It now stays at 12:01.
 
 ### Documentation
 
