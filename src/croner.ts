@@ -938,12 +938,7 @@ class Cron<T = undefined> {
     referenceDate: CronDate<T> | Date | string | null | undefined,
     bounds: { startAt?: CronDate<T>; stopAt?: CronDate<T> },
   ): CronDate<T> | null {
-    let referenceMs = this._toMs(referenceDate ?? new Date());
-
-    // Don't return runs that would be after stopAt
-    if (bounds.stopAt && referenceMs > bounds.stopAt.getTime()) {
-      referenceMs = bounds.stopAt.getTime();
-    }
+    const referenceMs = this._toMs(referenceDate ?? new Date());
 
     // For one-off schedules, check if the scheduled time is before the reference. A one-off date
     // before startAt never runs, see _next
@@ -956,7 +951,7 @@ class Cron<T = undefined> {
         : null;
     }
 
-    const previousRun = this._findOccurrence(referenceMs, -1);
+    const previousRun = this._findOccurrence(referenceMs, -1, false, bounds.stopAt);
 
     // Check if previous run is valid
     if (
@@ -991,13 +986,19 @@ class Cron<T = undefined> {
     referenceMs: number,
     direction: 1 | -1,
     hasPreviousRun = false,
+    stopAt?: CronDate<T>,
   ): CronDate<T> | null {
     // The minimum interval is elapsed time from the previous run, which is the reference. Search
     // from the last second that is too soon, so that a DST change in between neither shortens nor
     // stretches it. Backward searches always count the interval.
     const interval = this.options.interval ?? 0;
-    if (interval > 1 && (direction === -1 || hasPreviousRun)) {
-      referenceMs += (interval - 1) * 1000 * direction;
+    const applyInterval = interval > 1 && (direction === -1 || hasPreviousRun);
+    if (applyInterval) referenceMs += (interval - 1) * 1000 * direction;
+
+    // Count back from the supplied date before applying the exclusive stopAt bound.
+    if (stopAt) referenceMs = Math.min(referenceMs, stopAt.getTime());
+
+    if (applyInterval) {
       // Years 1-9999 are supported, an interval that ends outside of them has no run. The year
       // is the one in the timezone of the job, which differs from UTC around new year.
       const shifted = new Date(referenceMs);
