@@ -830,8 +830,9 @@ class Cron<T = undefined> {
     const isEnumerating = !!previousRun;
     let hasPreviousRun = !!(previousRun || this._states.currentRun);
 
-    // If no previous run, and startAt and interval is set, calculate when the last run should have been
-    if (!previousRun && startAt && this.options.interval) {
+    // For a recurring job with startAt and interval, find the last scheduled run.
+    // A one-off job checks allowPast against the current time.
+    if (!previousRun && startAt && this.options.interval && !this._states.once) {
       previousRun = this._calculatePreviousRun(startAt, now);
       // With startAt in the future there is none, and the first run is the first match from startAt
       // on, not delayed by the interval
