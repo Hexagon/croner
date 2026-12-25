@@ -98,6 +98,13 @@ type CronState<T = undefined> = {
    */
   previousRun: CronDate<T> | undefined;
   /**
+   * Number of runs that have started, and the number of the run previousRun is from. Runs can
+   * overlap and finish in another order than they started, and the start times do not tell the
+   * order when the clock is set back.
+   */
+  startedRuns: number;
+  previousRunNumber: number;
+  /**
    * Start time of current trigger, this is updated just before triggering
    *
    * This is used internally as "previous run", as we mostly want to know
@@ -365,6 +372,8 @@ class Cron<T = undefined> {
       kill: false,
       running: 0,
       previousRun: void 0,
+      startedRuns: 0,
+      previousRunNumber: 0,
       currentRun: void 0,
       once: void 0,
       currentTimeout: void 0,
@@ -729,6 +738,7 @@ class Cron<T = undefined> {
    */
   private async _trigger(initiationDate: Date) {
     this._states.running++;
+    const runNumber = ++this._states.startedRuns;
 
     this._states.currentRun = new CronDate<T>(
       initiationDate,
@@ -754,10 +764,14 @@ class Cron<T = undefined> {
         }
       }
     } finally {
-      this._states.previousRun = new CronDate<T>(
-        initiationDate,
-        this.getTz(),
-      );
+      // A run that started later and has already finished stays the previous run
+      if (runNumber > this._states.previousRunNumber) {
+        this._states.previousRunNumber = runNumber;
+        this._states.previousRun = new CronDate<T>(
+          initiationDate,
+          this.getTz(),
+        );
+      }
 
       this._states.running--;
     }

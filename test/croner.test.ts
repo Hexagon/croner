@@ -1258,6 +1258,28 @@ test("previousRun() is the start of a manually triggered run", async function ()
   job.stop();
 });
 
+test("previousRun() stays at the last started run when an earlier run finishes after it", async function () {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => release = resolve);
+  let calls = 0;
+  const job = new Cron("* * * * *", { paused: true }, async () => {
+    if (++calls === 1) await held;
+  });
+  const first = job.trigger();
+  await sleep(50);
+  await job.trigger();
+  const secondStart = job.currentRun();
+  release();
+  await first;
+  const previousRun = job.previousRun();
+  await sleep(50);
+  await job.trigger();
+  const [thirdStart, afterThird] = [job.currentRun(), job.previousRun()];
+  job.stop();
+  assertEquals(previousRun, secondStart);
+  assertEquals(afterThird, thirdStart);
+});
+
 test("Searches in different timezones don't affect each other", function () {
   const ref = new Date("2026-01-01T00:00:00Z");
   const tokyo = new Cron("0 0 12 * * *", { timezone: "Asia/Tokyo" });
