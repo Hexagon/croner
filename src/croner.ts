@@ -564,8 +564,12 @@ class Cron<T = undefined> {
    * @returns Running or not
    */
   public isRunning(): boolean {
-    return !this._states.paused && !this._states.kill && this.fn !== void 0 &&
-      this._nextTarget(this._states.currentRun, new Date()) !== null;
+    if (this._states.paused || this._states.kill || this.fn === void 0) return false;
+    if (this._states.once) return this._nextTarget(this._states.currentRun, new Date()) !== null;
+
+    // A recurring timer can still be pending after its target is no longer in the future.
+    return this._states.currentTimeout !== undefined ||
+      this._nextTarget(undefined, new Date()) !== null;
   }
 
   /**
