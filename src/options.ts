@@ -50,7 +50,9 @@ interface CronOptions<T = undefined> {
   maxRuns?: number;
 
   /**
-   * The minimum interval between job executions, in seconds.
+   * The minimum interval between job executions, in seconds. With `startAt`, it is counted from when
+   * each run was due, so a run that starts late does not skip the next one. Otherwise it is counted
+   * from when the last run started.
    * @default 0
    */
   interval?: number;
@@ -64,8 +66,7 @@ interface CronOptions<T = undefined> {
 
   /**
    * The date and time at which the job should start running. Inclusive, a run exactly at startAt
-   * is included, except when `interval` is set. Strings are read in the timezone or UTC offset of
-   * the job.
+   * is included. Strings are read in the timezone or UTC offset of the job.
    */
   startAt?: string | Date | CronDate<T>;
 

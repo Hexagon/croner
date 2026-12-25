@@ -10,9 +10,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - With `startAt` and `interval`, `nextRun()`, `nextRuns(n)`, `enumerate()` and `msToNext()` without
-  a date gave a run that the scheduler skips because it is too close to a manual `trigger()` or a
-  late run: with a run every other Friday and a `trigger()` the day before one, `nextRun()` gave
-  that Friday, while the job ran two weeks later. They now give the run after it.
+  a date gave a run that the scheduler skips because it is too close to a manual `trigger()`: with a
+  run every other Friday and a `trigger()` the day before one, `nextRun()` gave that Friday, while
+  the job ran two weeks later. They now give the run after it.
+- With `startAt` and `interval`, a run that started a second or more late made the job skip the next
+  one: with a run every other Friday, four weeks passed. The interval now counts from when the run
+  was due. The next run can start less than `interval` seconds after a late one (#569).
+- With `interval` but no `startAt`, `nextRun()` gave a later time than the job ran at after runs
+  were skipped by `pause()` or `protect`. The skipped times now count as runs in both, as they do
+  with `startAt`.
+- With `interval` but no `startAt`, a job stood still when the clock was set back, until the clock
+  had passed the last run again. It now runs at the next match.
 
 ### Documentation
 

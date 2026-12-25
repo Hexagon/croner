@@ -365,13 +365,13 @@ for (const interval of [20, 30, 31, 45, 75]) {
   });
 }
 
-test("interval with startAt returns to the startAt grid after a late run", () => {
-  // The runs are due at 00:00:01, 00:00:06, 00:00:11 and so on. The first run is a second late,
-  // which skips 00:00:06, and the next runs are on the grid, not counted from the late run.
+test("interval with startAt stays on the startAt grid after a late run", () => {
+  // The runs are due at 00:00:01, 00:00:06, 00:00:11 and so on. The first run is a second late.
+  // It counts from when it was due, so 00:00:06 is not skipped.
   const initialTime = Date.UTC(2025, 0, 1);
   const job = new Cron("* * * * * *", { interval: 5, startAt: new Date(initialTime + 1000) });
   const runs = runTimes(job, initialTime, initialTime + 60_000, 4, 1000);
-  assertEquals(runs.map((run) => (run - initialTime) / 1000), [2, 11, 16, 21]);
+  assertEquals(runs.map((run) => (run - initialTime) / 1000), [2, 6, 11, 16]);
 });
 
 test("interval with startAt keeps running when every timer is late", () => {
@@ -382,13 +382,13 @@ test("interval with startAt keeps running when every timer is late", () => {
   assertEquals(runs.map((run) => (run - initialTime) / 1000), [2, 7, 12, 17]);
 });
 
-test("a late run skips the next startAt match even across capped waits", () => {
-  // Starting at second 2 leaves only 44 seconds until the match at 46. The next one is at 91,
-  // so the timer waking up at 76 must not trigger the job.
+test("a late run does not skip the next startAt match across capped waits", () => {
+  // The run due at second 1 starts at 2. The next ones are at 46 and 91, and the timer waking up
+  // every 30 seconds in between must not trigger the job.
   const initialTime = Date.UTC(2025, 0, 1);
   const job = new Cron("* * * * * *", { interval: 45, startAt: new Date(initialTime + 1000) });
   const runs = runTimes(job, initialTime, initialTime + 180_000, 3, 1000);
-  assertEquals(runs.map((run) => (run - initialTime) / 1000), [2, 91, 136]);
+  assertEquals(runs.map((run) => (run - initialTime) / 1000), [2, 46, 91]);
 });
 
 for (
