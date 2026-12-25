@@ -66,8 +66,7 @@ interface CronOptions<T = undefined> {
 
   /**
    * The date and time at which the job should start running. Inclusive, a run exactly at startAt
-   * is included, except when `interval` is set. Strings are read in the timezone or UTC offset of
-   * the job.
+   * is included. Strings are read in the timezone or UTC offset of the job.
    */
   startAt?: string | Date | CronDate<T>;
 
