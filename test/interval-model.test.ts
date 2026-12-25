@@ -88,6 +88,65 @@ async function settle() {
   for (let i = 0; i < 6; i++) await Promise.resolve();
 }
 
+test("isRunning() stays true when the next startAt slot is armed after a late run", async () => {
+  const startAt = Date.UTC(2026, 0, 1, 0, 0, 5);
+  const clock = useClock(startAt - SECOND);
+  const job = new Cron("*/5 * * * * *", {
+    utcOffset: 0,
+    interval: 5,
+    startAt: new Date(startAt),
+    stopAt: new Date(startAt + 10 * SECOND),
+  });
+  const runs: number[] = [];
+  try {
+    job.schedule(() => void runs.push(clock.now));
+    assertEquals(job.isRunning(), true);
+    clock.fire(SECOND);
+
+    assertEquals(job.nextRun(), new Date(startAt + 5 * SECOND));
+    assertEquals(clock.timer()![1].at - clock.now, 4 * SECOND);
+    const running = job.isRunning();
+    clock.fire();
+    await settle();
+    assertEquals(runs, [startAt + SECOND, startAt + 5 * SECOND]);
+    assertEquals(job.isRunning(), false);
+    assertEquals(running, true);
+  } finally {
+    job.stop();
+    clock.restore();
+  }
+});
+
+test("isRunning() stays true until the overdue last recurring timer is delivered", async () => {
+  const startAt = Date.UTC(2026, 0, 1, 0, 0, 5);
+  const clock = useClock(startAt - SECOND);
+  const job = new Cron("*/5 * * * * *", {
+    utcOffset: 0,
+    interval: 5,
+    startAt: new Date(startAt),
+    stopAt: new Date(startAt + 10 * SECOND),
+  });
+  const runs: number[] = [];
+  try {
+    job.schedule(() => void runs.push(clock.now));
+    clock.fire();
+    assertEquals(clock.timer()![1].at, startAt + 5 * SECOND);
+    // The clock has passed the last target, but its timer has not fired yet.
+    clock.now = startAt + 6 * SECOND;
+    assertEquals(job.nextRun(), null);
+    const running = job.isRunning();
+    clock.fire();
+    await settle();
+    assertEquals(runs, [startAt, startAt + 6 * SECOND]);
+    assertEquals(clock.timer(), undefined);
+    assertEquals(job.isRunning(), false);
+    assertEquals(running, true);
+  } finally {
+    job.stop();
+    clock.restore();
+  }
+});
+
 const shapes = [
   {
     patterns: ["* * * * * *", "*/7 * * * * *", "0,45 * * * * *"],

@@ -9,6 +9,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- With `startAt` and `interval`, `isRunning()` could return false after a late run even though
+  the next run was scheduled.
 - A one-off job with both `startAt` and `interval` could fire immediately even when it was more
   than a second overdue and `allowPast` was false.
 - With `interval` and no `startAt`, `previousRuns()` could skip runs just before `stopAt` when the
