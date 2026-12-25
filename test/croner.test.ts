@@ -983,6 +983,34 @@ test("Fire-once job scheduled significantly in past (> 1s) should not fire", fun
   job.stop();
 });
 
+test("startAt and interval do not override allowPast for a one-off job", () => {
+  const RealDate = Date;
+  const now = RealDate.parse("2026-06-01T00:00:10Z");
+  const once = new RealDate("2026-06-01T00:00:02Z");
+  const startAt = "2026-06-01T00:00:00Z";
+  globalThis.Date = new Proxy(RealDate, {
+    construct(target, args, newTarget) {
+      return Reflect.construct(target, args.length === 0 ? [now] : args, newTarget);
+    },
+    get(target, property, receiver) {
+      return property === "now" ? () => now : Reflect.get(target, property, receiver);
+    },
+  });
+
+  try {
+    for (const allowPast of [false, true]) {
+      const job = new Cron(once, { utcOffset: 0, startAt, interval: 3600, allowPast });
+      assertEquals(job.nextRun(), allowPast ? once : null);
+      assertEquals(job.nextRuns(2), allowPast ? [once] : []);
+      assertEquals(job.msToNext(), allowPast ? -8000 : null);
+      assertEquals(job.nextRun(new Date()), null);
+      assertEquals(job.previousRuns(2), [once]);
+    }
+  } finally {
+    globalThis.Date = RealDate;
+  }
+});
+
 test(
   "Fire-once job with allowPast: true should fire even if significantly in past",
   //@ts-ignore
@@ -1228,6 +1256,28 @@ test("previousRun() is the start of a manually triggered run", async function ()
   await job.trigger();
   assertEquals(job.previousRun()!.getTime() - before < 200, true);
   job.stop();
+});
+
+test("previousRun() stays at the last started run when an earlier run finishes after it", async function () {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => release = resolve);
+  let calls = 0;
+  const job = new Cron("* * * * *", { paused: true }, async () => {
+    if (++calls === 1) await held;
+  });
+  const first = job.trigger();
+  await sleep(50);
+  await job.trigger();
+  const secondStart = job.currentRun();
+  release();
+  await first;
+  const previousRun = job.previousRun();
+  await sleep(50);
+  await job.trigger();
+  const [thirdStart, afterThird] = [job.currentRun(), job.previousRun()];
+  job.stop();
+  assertEquals(previousRun, secondStart);
+  assertEquals(afterThird, thirdStart);
 });
 
 test("Searches in different timezones don't affect each other", function () {

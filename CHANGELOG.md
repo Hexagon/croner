@@ -9,6 +9,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A one-off job with both `startAt` and `interval` could fire immediately even when it was more
+  than a second overdue and `allowPast` was false.
 - With `interval` and no `startAt`, `previousRuns()` could skip runs just before `stopAt` when the
   reference was later. The interval is now counted from the supplied reference.
 - ISO strings without an offset that include surrounding whitespace (such as `" 2026-03-08 02:30:00 "`)
@@ -29,6 +31,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   with `startAt`.
 - With `interval` but no `startAt`, a job stood still when the clock was set back, until the clock
   had passed the last run again. It now runs at the next match.
+- `previousRun()` went back to an earlier run when runs overlapped and the earlier one finished
+  last: with runs started at 12:00 and 12:01, it gave 12:01 and then 12:00 once the first run was
+  done. It now stays at 12:01.
 
 ### Documentation
 
