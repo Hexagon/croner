@@ -9,6 +9,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- With `interval` and no `startAt`, `previousRuns()` could skip runs just before `stopAt` when the
+  reference was later. The interval is now counted from the supplied reference.
 - ISO strings without an offset that include surrounding whitespace (such as `" 2026-03-08 02:30:00 "`)
   now preserve their wall-clock time instead of falling back to the host timezone, avoiding a
   one-hour shift when the time falls inside a host DST gap.
