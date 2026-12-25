@@ -130,7 +130,7 @@ test("rearming selects the interval cursor using the fresh clock", () => {
 /**
  * Schedules a job on a fake clock starting at `startTime`, follows the armed timers, and
  * returns when the job runs, until it has run `count` times or the clock passes `untilTime`.
- * The first timer fires `lateMs` late, as when the event loop was blocked.
+ * The first `lateTimers` timers fire `lateMs` late, as when the event loop was blocked.
  */
 function runTimes(
   job: Cron,
@@ -138,6 +138,7 @@ function runTimes(
   untilTime: number,
   count: number,
   lateMs = 0,
+  lateTimers = 1,
 ): number[] {
   const clock = useClock(startTime);
   let now = startTime;
@@ -149,7 +150,7 @@ function runTimes(
     let handled = 0;
     while (runs.length < count && now <= untilTime && clock.timeouts.length > handled) {
       const timer = clock.timeouts[handled++];
-      now += timer.delay + (handled === 1 ? lateMs : 0);
+      now += timer.delay + (handled <= lateTimers ? lateMs : 0);
       clock.setNow(now);
       timer.callback();
     }
@@ -373,6 +374,14 @@ test("interval with startAt returns to the startAt grid after a late run", () =>
   assertEquals(runs.map((run) => (run - initialTime) / 1000), [2, 11, 16, 21]);
 });
 
+test("interval with startAt keeps running when every timer is late", () => {
+  // Each run is at second 1, 6, 11 and so on, plus the second the timer is late
+  const initialTime = Date.UTC(2025, 0, 1);
+  const job = new Cron("* * * * * *", { interval: 5, startAt: new Date(initialTime + 1000) });
+  const runs = runTimes(job, initialTime, initialTime + 60_000, 4, 1000, Infinity);
+  assertEquals(runs.map((run) => (run - initialTime) / 1000), [2, 7, 12, 17]);
+});
+
 test("a late run skips the next startAt match even across capped waits", () => {
   // Starting at second 2 leaves only 44 seconds until the match at 46. The next one is at 91,
   // so the timer waking up at 76 must not trigger the job.
@@ -417,10 +426,96 @@ for (
       const next = job.nextRun()?.getTime();
       while (runs.length < 4 && elapsed < 60) fireLastTimer();
       assertEquals(runs, expected);
-      if (!startAtSecond) assertEquals(next, start + expected[2] * 1000);
+      assertEquals(next, start + expected[2] * 1000);
     } finally {
       clock.restore();
       job.stop();
     }
   });
 }
+
+test("nextRun() with startAt and interval gives the run after a manual trigger", async () => {
+  // Every other Friday at 09:00: 2, 16 and 30 January, 13 February
+  const every2Weeks = { interval: 14 * 86400, startAt: "2026-01-02T09:00:00Z", timezone: "UTC" };
+  type Case = {
+    trigger: string;
+    now?: string;
+    pattern?: string;
+    options?: Record<string, string>;
+    next: string[];
+  };
+  const cases: Case[] = [
+    // The run the day after is too soon
+    { trigger: "2026-01-15T12:00:00Z", next: ["2026-01-30", "2026-02-13"] },
+    // The run on 16 January is one second less than the interval away, and exactly the interval
+    { trigger: "2026-01-02T09:00:01Z", next: ["2026-01-30", "2026-02-13"] },
+    { trigger: "2026-01-02T09:00:00Z", next: ["2026-01-16", "2026-01-30"] },
+    // The interval has passed since the manual run
+    {
+      trigger: "2026-01-15T12:00:00Z",
+      now: "2026-01-30T12:00:00Z",
+      next: ["2026-02-13", "2026-02-27"],
+    },
+    // A manual run before startAt does not delay the first run, one after it does
+    { trigger: "2026-01-01T12:00:00Z", next: ["2026-01-02", "2026-01-16"] },
+    {
+      trigger: "2026-01-08T13:00:00Z",
+      options: { startAt: "2026-01-08T12:00:00Z" },
+      next: ["2026-01-23", "2026-02-06"],
+    },
+    // The clock went back to before the manual run
+    {
+      trigger: "2026-01-15T12:00:00Z",
+      now: "2026-01-14T12:00:00Z",
+      next: ["2026-01-16", "2026-01-30"],
+    },
+    // The clock goes forward on 29 March, so 10 April is an hour less than the interval after
+    // the run that is skipped, 27 March
+    {
+      trigger: "2026-03-26T12:00:00Z",
+      pattern: "0 0 11 * * FRI",
+      options: { startAt: "2026-03-13T11:00:00", timezone: "Europe/Paris" },
+      next: ["2026-04-17", "2026-05-01"],
+    },
+    // No run is left after the one that is too soon
+    {
+      trigger: "2026-01-15T12:00:00Z",
+      options: { stopAt: "2026-01-30T00:00:00Z" },
+      next: [],
+    },
+    { trigger: "2026-12-04T09:00:01Z", pattern: "0 0 9 * * FRI 2026", next: [] },
+    { trigger: "2026-12-17T12:00:00Z", pattern: "0 0 9 * * FRI 2026", next: [] },
+    // The interval does not apply to a one-off date
+    { trigger: "2026-01-15T12:00:00Z", pattern: "2026-01-16T09:00:00Z", next: ["2026-01-16"] },
+  ];
+  for (const { trigger, now = trigger, pattern = "0 0 9 * * FRI", options, next } of cases) {
+    const clock = useClock(Date.parse(trigger));
+    try {
+      const job = new Cron(pattern, { ...every2Weeks, ...options });
+      await job.trigger();
+      clock.setNow(Date.parse(now));
+      const runs = next.map((day) => new Date(`${day}T09:00:00Z`));
+      assertEquals(job.nextRun(), runs[0] ?? null);
+      assertEquals(job.msToNext(), runs.length ? runs[0].getTime() - Date.parse(now) : null);
+      assertEquals(job.nextRuns(2), runs);
+      const iterator = job.enumerate();
+      assertEquals([iterator.next().value, iterator.next().value], [runs[0], runs[1]]);
+    } finally {
+      clock.restore();
+    }
+  }
+});
+
+test("nextRun() from a date ignores a manual trigger with startAt and interval", async () => {
+  const clock = useClock(Date.UTC(2026, 0, 15, 12));
+  try {
+    const options = { interval: 14 * 86400, startAt: "2026-01-02T09:00:00Z", timezone: "UTC" };
+    const job = new Cron("0 0 9 * * FRI", options);
+    await job.trigger();
+    const next = new Date("2026-01-16T09:00:00Z");
+    assertEquals(job.nextRun(new Date("2026-01-15T12:00:00Z")), next);
+    assertEquals(job.nextRuns(1, new Date("2026-01-15T12:00:00Z")), [next]);
+  } finally {
+    clock.restore();
+  }
+});
