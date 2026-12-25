@@ -466,10 +466,10 @@ test("nextRun() and msToNext() count the interval from the last run", async func
       assertEquals(job.nextRuns(1), [job.nextRun()], `${elapsed} ms`);
     }
 
-    // Once that time has passed, as when the job is paused, the interval counts from now, as the
-    // scheduler does
+    // Once that time has passed, as when the job is paused, the times that were skipped count as
+    // runs, as in the scheduler: 12:00:05, 12:00:10, 12:00:15
     now = RealDate.parse("2026-03-07T12:00:12.000Z");
-    assertEquals(job.nextRun()?.toISOString(), "2026-03-07T12:00:17.000Z");
+    assertEquals(job.nextRun()?.toISOString(), "2026-03-07T12:00:15.000Z");
   } finally {
     globalThis.Date = RealDate;
   }

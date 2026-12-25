@@ -10,42 +10,50 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - With `startAt` and `interval`, `nextRun()`, `nextRuns(n)`, `enumerate()` and `msToNext()` without
-  a date gave a run that the scheduler skips because it is too close to a manual `trigger()` or a
-  late run: with a run every other Friday and a `trigger()` the day before one, `nextRun()` gave
-  that Friday, while the job ran two weeks later. They now give the run after it.
+  a date gave a run that the scheduler skips because it is too close to a manual `trigger()`: with a
+  run every other Friday and a `trigger()` the day before one, `nextRun()` gave that Friday, while
+  the job ran two weeks later. They now give the run after it.
+- With `startAt` and `interval`, a run that started a second or more late made the job skip the next
+  one: with a run every other Friday, four weeks passed. The interval now counts from when the run
+  was due. The next run can start less than `interval` seconds after a late one (#569).
+- With `interval` but no `startAt`, `nextRun()` gave a later time than the job ran at after runs
+  were skipped by `pause()` or `protect`. The skipped times now count as runs in both, as they do
+  with `startAt`.
+- With `interval` but no `startAt`, a job stood still when the clock was set back, until the clock
+  had passed the last run again. It now runs at the next match.
 
 ## [11.2.1] - 2026-12-24
 
 ### Changed
 
-- Internal clean-up of the source, with no change in behavior: shared helpers instead of
-  duplicated code, table-driven pattern validation, and dead code removed. `isNthWeekdayOfMonth`
-  computes the occurrence instead of counting day by day.
-- With `startAt` and `interval`, `previousRuns()`, `nextRun(date)` and the other methods that
-  take a date find the runs since `startAt` faster, with the same results. They went through every
-  run since `startAt`, about 4-8 seconds for a year of 5-minute runs. Where the pattern matches
-  the same times every day or every week, they now skip the days that repeat, except around DST
-  changes, and take about 0.4 seconds. Patterns that depend on the date, such as `0 0 1 * *`, are
-  walked as before (#553).
+- Internal clean-up of the source, with no change in behavior: shared helpers instead of duplicated
+  code, table-driven pattern validation, and dead code removed. `isNthWeekdayOfMonth` computes the
+  occurrence instead of counting day by day.
+- With `startAt` and `interval`, `previousRuns()`, `nextRun(date)` and the other methods that take a
+  date find the runs since `startAt` faster, with the same results. They went through every run
+  since `startAt`, about 4-8 seconds for a year of 5-minute runs. Where the pattern matches the same
+  times every day or every week, they now skip the days that repeat, except around DST changes, and
+  take about 0.4 seconds. Patterns that depend on the date, such as `0 0 1 * *`, are walked as
+  before (#553).
 
 ### Fixed
 
 - Changing a `Date` returned by `enumerate().next()` no longer makes the iterator repeat or skip
   runs. For example, setting a noon run to midnight could return the same noon run again (#561).
-- When scheduling a named job in the constructor fails, for example with an invalid timezone,
-  the job no longer stays in `scheduledJobs`. The same name can be used for a retry (#549).
+- When scheduling a named job in the constructor fails, for example with an invalid timezone, the
+  job no longer stays in `scheduledJobs`. The same name can be used for a retry (#549).
 - A one-off date in the same second as a fractional `startAt` could be returned repeatedly by
   `nextRuns()` and `enumerate()`. `nextRun()` and `msToNext()` now also return `null` for a
-  reference at or after that date. In a named timezone, a whole-second run before `startAt`
-  is excluded in both directions (#547).
+  reference at or after that date. In a named timezone, a whole-second run before `startAt` is
+  excluded in both directions (#547).
 - `Cron.validate()` returned `{ valid: true }` for options that are not an object, such as a
-  timezone string (`Cron.validate("* * * * *", "Europe/Stockholm")`), a number or a boolean,
-  which `new Cron()` rejects. It now returns `{ valid: false, message }` with the constructor's
-  message (#524).
+  timezone string (`Cron.validate("* * * * *", "Europe/Stockholm")`), a number or a boolean, which
+  `new Cron()` rejects. It now returns `{ valid: false, message }` with the constructor's message
+  (#524).
 - `describe()` called a step that does not divide its field evenly a constant interval: `*/21`
-  minutes was "At every 21 minutes." although the job runs at minutes 0, 21 and 42, so the gap
-  from :42 to the next :00 is 18 minutes. Such steps for seconds, minutes, hours and months now
-  list the values, "At minute 0, 21, and 42 past every hour." (#529).
+  minutes was "At every 21 minutes." although the job runs at minutes 0, 21 and 42, so the gap from
+  :42 to the next :00 is 18 minutes. Such steps for seconds, minutes, hours and months now list the
+  values, "At minute 0, 21, and 42 past every hour." (#529).
 - With `startAt` and `interval`, `nextRun(date)`, `nextRuns(n, date)`, `msToNext(date)` and
   `enumerate(date)` counted the interval from the given date, as if it were a run, and returned
   times the job never runs at: with runs at 01:00, 03:00 and 05:00, `nextRun()` from 02:00 gave
@@ -53,16 +61,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   scheduler does, and give 03:00. Without `startAt` nothing changes (#527, #534).
 - A one-off date later in the same second as `stopAt` still ran, although `stopAt` is exclusive:
   with `stopAt` at `12:00:00.300Z`, a job for `12:00:00.700Z` was returned by `nextRun()` and
-  `previousRuns()` and ran. A one-off date is now compared with `stopAt` as given, as it already
-  is with `startAt` (#541).
-- With `interval` and no `startAt`, `nextRun()` and `msToNext()` without a date counted the
-  interval from now instead of from the last run, so on a running job they gave a later time than
-  the job runs at, and `msToNext()` never went below the interval: with `interval: 5` and a run at
-  12:00:00, `nextRun()` at 12:00:02 gave 12:00:07 while the job ran at 12:00:05, and `nextRuns(1)`
-  gave 12:00:05. They now count from the last run, as the scheduler does (#542).
-- `nextRuns(n)` without a date started from the last run instead of from now, so after a pause
-  or a long run with `protect` it listed times that had already passed: a job that runs every minute
-  and last ran at 12:00 gave 12:01, 12:02 and 12:03 at 12:30, while `nextRun()` gave 12:31. It now
+  `previousRuns()` and ran. A one-off date is now compared with `stopAt` as given, as it already is
+  with `startAt` (#541).
+- With `interval` and no `startAt`, `nextRun()` and `msToNext()` without a date counted the interval
+  from now instead of from the last run, so on a running job they gave a later time than the job
+  runs at, and `msToNext()` never went below the interval: with `interval: 5` and a run at 12:00:00,
+  `nextRun()` at 12:00:02 gave 12:00:07 while the job ran at 12:00:05, and `nextRuns(1)` gave
+  12:00:05. They now count from the last run, as the scheduler does (#542).
+- `nextRuns(n)` without a date started from the last run instead of from now, so after a pause or a
+  long run with `protect` it listed times that had already passed: a job that runs every minute and
+  last ran at 12:00 gave 12:01, 12:02 and 12:03 at 12:30, while `nextRun()` gave 12:31. It now
   starts from now, like `nextRun()` and `enumerate()` (#543).
 - With `startAt` and `interval`, `previousRuns()` counted the interval back from the reference and
   returned times the job never ran at: with runs at 01:00, 03:00, 05:00 and 07:00, it gave 06:00,
@@ -75,14 +83,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `describe()` listed every day when the day-of-month or day-of-week field was written as a full
   range: `0 0 1-31 * *` read "At 00:00, on day 1-31." and `0 0 * * 0-6` named all seven weekdays.
   Both now read "At 00:00." like `*`. Under the default OR logic a full range also makes the other
-  day field irrelevant, so `0 0 15 * 0-6` reads "At 00:00."; with `domAndDow` it still reads
-  "At 00:00, on day 15." (#555).
-- An ISO 8601 string with an expanded year and no UTC offset, such as `+002026-01-01T12:00:00`,
-  was read as an exact instant in the host timezone instead of wall clock time in the timezone
-  or UTC offset of the job, because the hyphens of the date were taken for an offset. It now
-  reads like `2026-01-01T12:00:00` does. The same goes for a date without a time given as
-  `startAt`, such as `+002026-01-01`, which started the job at 09:00 in Asia/Tokyo instead of
-  00:00 (#558).
+  day field irrelevant, so `0 0 15 * 0-6` reads "At 00:00."; with `domAndDow` it still reads "At
+  00:00, on day 15." (#555).
+- An ISO 8601 string with an expanded year and no UTC offset, such as `+002026-01-01T12:00:00`, was
+  read as an exact instant in the host timezone instead of wall clock time in the timezone or UTC
+  offset of the job, because the hyphens of the date were taken for an offset. It now reads like
+  `2026-01-01T12:00:00` does. The same goes for a date without a time given as `startAt`, such as
+  `+002026-01-01`, which started the job at 09:00 in Asia/Tokyo instead of 00:00 (#558).
 
 ### Documentation
 
@@ -99,20 +106,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Contributors
 
 Thanks to @FayazNoor (#541, #542, #543, #550, #551), @JonathaCosta10 (#524), @phatstraws (#533),
-@hussain301 (#534), @Daniel-Kim-Grata (#547), @rajvveer (#549), @akshaytheflash (#556),
-@baimocn (#558) and @salfetka-gold (#561) for their first contributions, and to @Abdodiab2005 for
-reporting #555.
+@hussain301 (#534), @Daniel-Kim-Grata (#547), @rajvveer (#549), @akshaytheflash (#556), @baimocn
+(#558) and @salfetka-gold (#561) for their first contributions, and to @Abdodiab2005 for reporting
+#555.
 
 ## [11.2.0] - 2026-12-17
 
 ### Added
 
 - `Cron.validate(pattern, options)` checks a pattern without creating a job (#489). It reads the
-  pattern (or a one-off date, as a string or a `Date`) and options as `new Cron()` does, also
-  checks the timezone, never throws and leaves `scheduledJobs` as it is. It returns
-  `{ valid: true }`, or `{ valid: false, message }` with the message `new Cron()` throws, plus
-  `field` and `value` when the error is about one field. The result types are exported as
-  `CronValidation` and `CronField`.
+  pattern (or a one-off date, as a string or a `Date`) and options as `new Cron()` does, also checks
+  the timezone, never throws and leaves `scheduledJobs` as it is. It returns `{ valid: true }`, or
+  `{ valid: false, message }` with the message `new Cron()` throws, plus `field` and `value` when
+  the error is about one field. The result types are exported as `CronValidation` and `CronField`.
 - Errors thrown by `new Cron()` for an invalid pattern have `field` and `value` when they are about
   one field, e.g. `field: "minute"` and `value: "61"` for `61 * * * *`. The error classes are
   unchanged.
@@ -122,9 +128,9 @@ reporting #555.
 - Completed jobs (one-off jobs after firing, jobs whose `maxRuns` are exhausted, or jobs past
   `stopAt`) are now automatically stopped and removed from `scheduledJobs`. In the final run,
   `isStopped()` returns `true` once the callback has awaited something (it is still `false` in the
-  synchronous part), and a one-off job created with a past date is stopped on creation (#485).
-  The name of a completed job can be used again, so code that looks a job up in `scheduledJobs`
-  before creating it by name will create and run it again.
+  synchronous part), and a one-off job created with a past date is stopped on creation (#485). The
+  name of a completed job can be used again, so code that looks a job up in `scheduledJobs` before
+  creating it by name will create and run it again.
 
 ### Removed
 
@@ -134,51 +140,51 @@ reporting #555.
 
 ### Fixed
 
-- Stepping now caps year steps at `9999` (also on stepped ranges, matching the other fields)
-  instead of `10000`, and validates numeric stepping starts under `sloppyRanges: true`. Patterns
-  that previously ran now throw (`TypeError` for `2025-2030/10000` which matched 2025 and
-  sloppy `2025/10000`; `RangeError` for `1,60/5` which ran on minute 1 and year `0/2` which
-  matched even years), and `Cron.validate()` reports them as invalid. In standard mode, `7/2`
-  now matches Sunday only (consistent with `5-7/2`).
-- A job paused or blocked by `protect` over a scheduled run could fire off-pattern when the
-  timer woke up 30 seconds later. This could also happen after a late run with `startAt` and
-  `interval`. The timer now checks both the next match and the minimum interval (#513).
-- A scheduled job with an `interval` longer than 30 seconds and no `startAt` ran late, at the
-  first 30-second timer wakeup after its run time: `interval: 31` or `45` ran every 60 seconds,
-  and `interval: 75` every 90, while `nextRuns()` showed the right times. The timer waits at most
-  30 seconds, and on each early wakeup the wait was counted again from the current time instead
-  of from the previous run. The job now waits for the run counted from the previous run (#510).
+- Stepping now caps year steps at `9999` (also on stepped ranges, matching the other fields) instead
+  of `10000`, and validates numeric stepping starts under `sloppyRanges: true`. Patterns that
+  previously ran now throw (`TypeError` for `2025-2030/10000` which matched 2025 and sloppy
+  `2025/10000`; `RangeError` for `1,60/5` which ran on minute 1 and year `0/2` which matched even
+  years), and `Cron.validate()` reports them as invalid. In standard mode, `7/2` now matches Sunday
+  only (consistent with `5-7/2`).
+- A job paused or blocked by `protect` over a scheduled run could fire off-pattern when the timer
+  woke up 30 seconds later. This could also happen after a late run with `startAt` and `interval`.
+  The timer now checks both the next match and the minimum interval (#513).
+- A scheduled job with an `interval` longer than 30 seconds and no `startAt` ran late, at the first
+  30-second timer wakeup after its run time: `interval: 31` or `45` ran every 60 seconds, and
+  `interval: 75` every 90, while `nextRuns()` showed the right times. The timer waits at most 30
+  seconds, and on each early wakeup the wait was counted again from the current time instead of from
+  the previous run. The job now waits for the run counted from the previous run (#510).
 - `previousRuns()` listed the date of a one-off job before `startAt`, although the job never runs
   and `nextRun()` returns `null` for it. Such a date is now left out of `previousRuns()`.
-- `nextRun()`, `nextRuns()`, `enumerate()` and the scheduler found no run in year 3000 or later
-  for a pattern without a year field: `0 0 1 1 *` returned `null` from June 2999, while
-  `previousRuns()`, `match()` and a pattern with a year field work up to year 9999. Years 1-9999
-  are supported. A search without a year field still ends 400 years after the reference.
+- `nextRun()`, `nextRuns()`, `enumerate()` and the scheduler found no run in year 3000 or later for
+  a pattern without a year field: `0 0 1 1 *` returned `null` from June 2999, while
+  `previousRuns()`, `match()` and a pattern with a year field work up to year 9999. Years 1-9999 are
+  supported. A search without a year field still ends 400 years after the reference.
 - The Swedish `describe()` phrases wrote every step ordinal with ":e", so `0 */2 * * *` read "var
   2:e timme". Ordinals ending in 1 or 2 now take ":a" (2:a, 21:a, 22:a), except 11:e and 12:e.
 - An ISO 8601 string with a day past the end of its month was rolled over into the next month
   instead of throwing: `new Cron("2026-02-30T09:00:00")` ran on 2 March, and a `startAt` of
   `2026-04-31T00:00:00` became 1 May. The day is now checked against the length of its month, with
   leap years, as RFC 3339 requires. A one-off job, `startAt`, `stopAt` and the date arguments of
-  `nextRun()`, `nextRuns()`, `previousRuns()`, `msToNext()` and `match()` now throw for such a
-  date, an iterator from `enumerate()` throws on its first `next()` or `peek()`, and
-  `Cron.validate()` reports it as invalid.
+  `nextRun()`, `nextRuns()`, `previousRuns()`, `msToNext()` and `match()` now throw for such a date,
+  an iterator from `enumerate()` throws on its first `next()` or `peek()`, and `Cron.validate()`
+  reports it as invalid.
 - `dayOffset` moved each run by `dayOffset` × 24 hours instead of calendar days, so runs were an
-  hour off when the move crossed a DST change. Around a spring-forward day one day got two runs
-  and the next day none: `0 0 * * *` in `Europe/Stockholm` with `dayOffset: -1` ran at 00:00 and
-  23:00 on 29 March 2025, and not on 30 March. The job now runs at the same wall clock time,
-  `dayOffset` calendar days from the match, and the DST rules apply on the day it runs: a
-  fixed-time job in a gap runs at the end of the gap, interval jobs skip times in a gap, and a
-  repeated time runs once (fixed-time) or on both occurrences (interval). One-off dates move the
-  same way. `match()` still tests the pattern itself (#499).
+  hour off when the move crossed a DST change. Around a spring-forward day one day got two runs and
+  the next day none: `0 0 * * *` in `Europe/Stockholm` with `dayOffset: -1` ran at 00:00 and 23:00
+  on 29 March 2025, and not on 30 March. The job now runs at the same wall clock time, `dayOffset`
+  calendar days from the match, and the DST rules apply on the day it runs: a fixed-time job in a
+  gap runs at the end of the gap, interval jobs skip times in a gap, and a repeated time runs once
+  (fixed-time) or on both occurrences (interval). One-off dates move the same way. `match()` still
+  tests the pattern itself (#499).
 - Calling `schedule()` on a job that already had a pending timer (such as re-calling `schedule()`,
   calling `schedule(fn)` after `schedule()`, or calling `schedule()` inside the job callback)
   overwrote the stored timer handle without clearing the previous timer, leaking an uncancelable
   timer that could double-fire callbacks, exceed `maxRuns`, and still run after `stop()`.
   `_schedule()` now clears any existing pending timer before arming a new one, and `_checkTrigger()`
   returns immediately if the job has been stopped.
-- `isBusy()` returned `false` as soon as one of two overlapping runs finished, while the other
-  was still running. Runs overlap when `protect` is off, or when `trigger()` is called during a run.
+- `isBusy()` returned `false` as soon as one of two overlapping runs finished, while the other was
+  still running. Runs overlap when `protect` is off, or when `trigger()` is called during a run.
   With `protect: true`, a scheduled run then started while the longer run was still going. The job
   now counts its running runs.
 - With `interval` and a `startAt` in the past, every search for the next run without a reference,
@@ -186,32 +192,31 @@ reporting #555.
   time grew as the job ran: a job with `* * * * * *`, `interval: 2` and a `startAt` 30 days ago
   blocked the event loop for seconds on every run. The search now continues from the last run it
   found, so only the first one walks all runs since `startAt`.
-- Stepped ranges (`start-end/step`) with an end outside the field were accepted when the step
-  never reached the end. OCPS 1.0 requires every value to be within the field's range, so they now
-  throw a `RangeError` when the job is created: `1-60/10 * * * *` (minute 60), `0 1-24/2 * * *`
-  (hour 24), `0 0 * * 0-8/3` (day of week 8), `50-99/55 * * * *` and
-  `0 0 0 1 1 * 9999-10005/10`. Use the field's maximum instead (`1-59/10`, `1-23/2`). Sunday as
-  `7` in standard mode (`5-7/3`) and wrapped `alternativeWeekdays` ranges (`SAT-SUN/2`) are
-  unchanged.
+- Stepped ranges (`start-end/step`) with an end outside the field were accepted when the step never
+  reached the end. OCPS 1.0 requires every value to be within the field's range, so they now throw a
+  `RangeError` when the job is created: `1-60/10 * * * *` (minute 60), `0 1-24/2 * * *` (hour 24),
+  `0 0 * * 0-8/3` (day of week 8), `50-99/55 * * * *` and `0 0 0 1 1 * 9999-10005/10`. Use the
+  field's maximum instead (`1-59/10`, `1-23/2`). Sunday as `7` in standard mode (`5-7/3`) and
+  wrapped `alternativeWeekdays` ranges (`SAT-SUN/2`) are unchanged.
 - With `interval` and a `startAt` in the future, the first run was at `startAt` even when the
   pattern does not match it: `0 0 12 * * *` with `interval: 3600` and `startAt` at 10:30 ran at
-  10:30. This applied to the scheduler, `nextRun()`, `nextRuns()`, `msToNext()` and
-  `enumerate()` without a start date. Once `startAt` had passed, the interval counted from
-  `startAt` instead: `0 0 * * * *` with `interval: 7200` and `startAt` at 10:30 ran first at 13:00
-  when the next run was found between 10:30 and 11:00, and so did `nextRun()` from a date before
-  `startAt`. The first run is now the first match from `startAt` on, as without `interval`, and the
-  interval counts from there.
+  10:30. This applied to the scheduler, `nextRun()`, `nextRuns()`, `msToNext()` and `enumerate()`
+  without a start date. Once `startAt` had passed, the interval counted from `startAt` instead:
+  `0 0 * * * *` with `interval: 7200` and `startAt` at 10:30 ran first at 13:00 when the next run
+  was found between 10:30 and 11:00, and so did `nextRun()` from a date before `startAt`. The first
+  run is now the first match from `startAt` on, as without `interval`, and the interval counts from
+  there.
 - `describe()` said "(if it is also Monday and Friday)" when day-of-month and day-of-week are
-  combined with AND and the day-of-week names several days, as in `0 0 1 * +MON,FRI`. A day can
-  only be one of them, so it now says "(if it is also one of: Monday and Friday)".
-- `describe()` said "on day 1 or Monday and Friday" when day-of-month and day-of-week are
-  combined with OR (the default) and either field names several days, as in `0 0 1 * MON,FRI`.
-  It now says "on day 1, and on Monday and Friday". A single day and a single weekday still read
-  "on day 15 or Friday".
+  combined with AND and the day-of-week names several days, as in `0 0 1 * +MON,FRI`. A day can only
+  be one of them, so it now says "(if it is also one of: Monday and Friday)".
+- `describe()` said "on day 1 or Monday and Friday" when day-of-month and day-of-week are combined
+  with OR (the default) and either field names several days, as in `0 0 1 * MON,FRI`. It now says
+  "on day 1, and on Monday and Friday". A single day and a single weekday still read "on day 15 or
+  Friday".
 - Errors for day of month and month showed the zero-based value used internally: `0 0 32 * *` said
   "Invalid value for day: 31" and `0 0 * 13 *` said "month: 12". They now show the value from the
-  pattern, "day: 32" and "month: 13". So do a nearest weekday (`32W` said "nearestWeekdays: 31",
-  now "day: 32W") and day-of-week with `alternativeWeekdays` (`8` said "dayOfWeek: 7"). A nearest
+  pattern, "day: 32" and "month: 13". So do a nearest weekday (`32W` said "nearestWeekdays: 31", now
+  "day: 32W") and day-of-week with `alternativeWeekdays` (`8` said "dayOfWeek: 7"). A nearest
   weekday that is not a number (`0 0 W * *`) said "nearestWeekdays is not a number", now "day".
 
 ## [11.1.0] - 2026-12-06
@@ -219,12 +224,12 @@ reporting #555.
 ### Added
 
 - `job.describe()` describes the pattern in words, as `describe()` in croner-rust, e.g.
-  `"At 12:00, on Monday, Tuesday, Wednesday, Thursday, and Friday."` for `0 12 * * MON-FRI`.
-  English is the default, `swedish` is included, and a language of your own (type
-  `CronDescribeLanguage`) can be passed, or one spread to change parts of it, such as `timeOfDay`
-  for a 12-hour clock. Returns `undefined` for date-based jobs.
-- `LW` can be an item in a day-of-month list, as in croner-rust, so `0 0 L,LW * *` runs on the last day
-  and the last weekday of the month, and `0 0 1W,15W,LW * *` on the weekdays nearest the 1st and
+  `"At 12:00, on Monday, Tuesday, Wednesday, Thursday, and Friday."` for `0 12 * * MON-FRI`. English
+  is the default, `swedish` is included, and a language of your own (type `CronDescribeLanguage`)
+  can be passed, or one spread to change parts of it, such as `timeOfDay` for a 12-hour clock.
+  Returns `undefined` for date-based jobs.
+- `LW` can be an item in a day-of-month list, as in croner-rust, so `0 0 L,LW * *` runs on the last
+  day and the last weekday of the month, and `0 0 1W,15W,LW * *` on the weekdays nearest the 1st and
   the 15th and the last weekday. `L` and `LW` still have to be values of their own, so `5L` and
   `LW-5` throw. Since 11.0.1, `LW` in a list threw an error (#473).
 
@@ -250,23 +255,23 @@ reporting #555.
 - `SUN-SUN` was read as `0-7`, so `0 0 * * SUN-SUN` ran every day. It is Sunday only now, the same
   as `0-0` and `7-7`. Ranges that end in `SUN`, such as `SAT-SUN`, are not affected.
 - A new job changed the options object passed to it: it removed `name`, added the defaults and
-  replaced `startAt` and `stopAt` with CronDates. Frozen options threw a TypeError, and a second
-  job created with the same object could be scheduled differently, as a one-off date in the same
-  second as a `startAt` with milliseconds was dropped. The job now works on a copy, see Changed.
-- A day field whose first list item is `*` (or `?`) counts as unrestricted, as in OCPS 1.0
-  revision 3, section 6.1. `0 12 *,1 * MON` ran every day and runs on Mondays only now, and
-  `0 12 1 * *,MON` runs on the 1st only. A `*` later in the list leaves the field restricted, so
-  `0 12 1,* * MON` still runs every day. `0 12 L,* * MON` ran on Mondays only and now runs every
-  day, the same as `1,*` (#477).
+  replaced `startAt` and `stopAt` with CronDates. Frozen options threw a TypeError, and a second job
+  created with the same object could be scheduled differently, as a one-off date in the same second
+  as a `startAt` with milliseconds was dropped. The job now works on a copy, see Changed.
+- A day field whose first list item is `*` (or `?`) counts as unrestricted, as in OCPS 1.0 revision
+  3, section 6.1. `0 12 *,1 * MON` ran every day and runs on Mondays only now, and `0 12 1 * *,MON`
+  runs on the 1st only. A `*` later in the list leaves the field restricted, so `0 12 1,* * MON`
+  still runs every day. `0 12 L,* * MON` ran on Mondays only and now runs every day, the same as
+  `1,*` (#477).
 - With `timezone` or `utcOffset` set, an ISO 8601 string without an offset, such as
   `2025-03-09T02:30:00`, was moved past the gap when that time was in a DST gap of the system
   timezone (here America/New_York), even if it exists in the job timezone. This affected one-off
   jobs, `startAt`, `stopAt`, `match()` and references passed to `nextRun()` and `previousRuns()`.
   The same holds with a space or a lowercase `t` between the date and the time (#478).
-- A date string without a time, such as `startAt: "2016-12-01"`, is now read as 00:00:00 in the
-  job timezone, or in local time when no `timezone` or `utcOffset` is set. It was read as
-  midnight UTC and then shifted by the UTC offset of the system timezone, so the result depended
-  on the host (#478).
+- A date string without a time, such as `startAt: "2016-12-01"`, is now read as 00:00:00 in the job
+  timezone, or in local time when no `timezone` or `utcOffset` is set. It was read as midnight UTC
+  and then shifted by the UTC offset of the system timezone, so the result depended on the host
+  (#478).
 - With `interval` and a `startAt` in the past, the next match was skipped when it was more than one
   interval after the last run but still ahead, e.g. `0 0 0 * * *` with `interval: 3600` and a
   `startAt` two hours ago ran tomorrow at midnight instead of tonight.
@@ -285,21 +290,21 @@ reporting #555.
 
 ### Changed
 
-- `previousRuns()` without a reference counts from now, including the milliseconds, so called
-  from inside a callback it returns the run that just started. Before, it returned the run before
-  that. `previousRuns(2)[1]` gives the scheduled time of the run before, and `previousRun()` still
-  gives the time it started. With the `interval` option, `previousRuns()` returns runs at least
-  `interval` seconds before the reference, so not the run that just started.
+- `previousRuns()` without a reference counts from now, including the milliseconds, so called from
+  inside a callback it returns the run that just started. Before, it returned the run before that.
+  `previousRuns(2)[1]` gives the scheduled time of the run before, and `previousRun()` still gives
+  the time it started. With the `interval` option, `previousRuns()` returns runs at least `interval`
+  seconds before the reference, so not the run that just started.
 - Creating a job is 55-64% faster. Each pattern filled its 10,000-entry year array two times, and
   each job also parsed a default pattern that only date-based jobs use.
 
 ### Fixed
 
 - `previousRuns()` skipped a run in the same second as the reference when the reference had
-  milliseconds, so `* * * * * *` from `00:00:05.500` returned `00:00:04` instead of `00:00:05`.
-  This also applies to a string reference in a named timezone, whose milliseconds were dropped.
-  With `interval: 1`, the run in the same second is less than a second before the reference and is
-  not returned, the same as with a longer interval.
+  milliseconds, so `* * * * * *` from `00:00:05.500` returned `00:00:04` instead of `00:00:05`. This
+  also applies to a string reference in a named timezone, whose milliseconds were dropped. With
+  `interval: 1`, the run in the same second is less than a second before the reference and is not
+  returned, the same as with a longer interval.
 - `msToNext()` from a string reference in a named timezone, such as `"2025-01-02T00:00:05.500Z"`
   with `timezone: "UTC"`, dropped the milliseconds of the reference and returned up to 999 ms too
   much.
@@ -312,8 +317,10 @@ reporting #555.
   Valid patterns are not affected.
 - The docs no longer say that DST handling is the same as Vixie cron for lists and ranges. Vixie
   cron treats them as fixed-time jobs, Croner treats them as interval jobs by default (#438).
-- `@weekly` with `alternativeWeekdays: true` threw `RangeError: CronPattern: Invalid value for
-  dayOfWeek: -1`. It now runs on Sundays, as without the option and as in croner-rust.
+- `@weekly` with `alternativeWeekdays: true` threw
+  `RangeError: CronPattern: Invalid value for
+  dayOfWeek: -1`. It now runs on Sundays, as without
+  the option and as in croner-rust.
 - Matching a day past the end of a month no longer skips valid runs when day-of-month and
   day-of-week conditions use OR logic (#437).
 - Calendar traversal preserves years 1-99 instead of interpreting them as 1901-1999, including
@@ -323,17 +330,17 @@ reporting #555.
   delay `trigger()` or keep a `protect`ed job busy. Thrown errors were ignored since #337, but only
   when thrown synchronously (#427).
 - `previousRuns()` no longer skips nearest weekday (`W`) days that fall after the highest plain
-  day-of-month in the pattern. With `0 0 0 15,30W * *`, only the 15th was found when going
-  backwards into a new month.
+  day-of-month in the pattern. With `0 0 0 15,30W * *`, only the 15th was found when going backwards
+  into a new month.
 - The `interval` option now counts elapsed time, so a DST change in between no longer shortens or
   stretches it. Before, the interval was added to the wall clock: after a spring forward the next
   run could come minutes after the last one instead of `interval` seconds, in a repeated hour it
   ignored the interval, and a 24 hour interval gave 23 or 25 hours.
 - `previousRuns()` stops at year 1, the first supported year. With a named timezone, a search that
-  reached year 0 took minutes for a job that runs every second, and without one it returned runs
-  in year 0.
-- The `interval` option near year 1 or year 9999 uses the year in the timezone of the job. The
-  year in UTC was used, so `nextRun()` could return `null` in the hours around new year.
+  reached year 0 took minutes for a job that runs every second, and without one it returned runs in
+  year 0.
+- The `interval` option near year 1 or year 9999 uses the year in the timezone of the job. The year
+  in UTC was used, so `nextRun()` could return `null` in the hours around new year.
 - `LW` in a day-of-month list, such as `1W,15W,LW`, throws an error that says `LW` can not be in a
   list. The error said that `L` has to be a value of its own.
 
@@ -341,8 +348,8 @@ reporting #555.
 
 ### Breaking changes
 
-- **DST handling aligned with croner-rust and Vixie cron, deviating from OCPS 1.4 §4.3.1**: jobs
-  are either fixed-time jobs (one value each for seconds, minutes and hours) or interval jobs.
+- **DST handling aligned with croner-rust and Vixie cron, deviating from OCPS 1.4 §4.3.1**: jobs are
+  either fixed-time jobs (one value each for seconds, minutes and hours) or interval jobs.
   - A fixed-time job in a DST gap (spring forward) runs at the first valid time after the gap. In
     10.x it ran as much later as the gap was long (`0 30 2 * * *` ran at 3:30 AM, now 3:00 AM).
   - An interval job runs on both occurrences of a time repeated by a DST overlap (fall back), so
@@ -350,10 +357,10 @@ reporting #555.
     hour, minute or second, like `0 30 1,2 * * *`, are interval jobs.
   - Fixed-time jobs still run once, at the first occurrence, in a DST overlap.
 - **`startAt` is inclusive**: a pattern match exactly at `startAt` now runs. Previously the first
-  run was the following match. This does not apply with `interval` set, which works as in 10.x.
-  A `startAt` between two whole seconds counts from the next whole second, and a run in the same
-  second before a fractional `stopAt` (00:00:00 with `stopAt` 00:00:00.500) now runs. 10.x
-  excluded it.
+  run was the following match. This does not apply with `interval` set, which works as in 10.x. A
+  `startAt` between two whole seconds counts from the next whole second, and a run in the same
+  second before a fractional `stopAt` (00:00:00 with `stopAt` 00:00:00.500) now runs. 10.x excluded
+  it.
 - **With `dayOffset`, `nextRun()`, `nextRuns()`, `previousRuns()`, `msToNext()` and `enumerate()`
   return actual run times**, searched from the reference, the same way the scheduler and
   `isRunning()` do. Previously they shifted the next pattern match after the reference, so a
@@ -366,8 +373,8 @@ reporting #555.
 ### Added
 
 - `enumerate(startAt?)` method returning a stateful `CronIterator` that supports iterator/iterable
-  protocols (`for...of`, destructuring, `next()`, `peek()`, `reset()`) and honors `maxRuns`
-  (#365). The `CronIterator` class is exported.
+  protocols (`for...of`, destructuring, `next()`, `peek()`, `reset()`) and honors `maxRuns` (#365).
+  The `CronIterator` class is exported.
 - `allowPast` option for explicitly allowing date-based jobs scheduled more than 1 second in the
   past to fire immediately (#349).
 - `CatchCallbackFn`, `CronMode` and `ProtectCallbackFn` are exported from the source entry point
@@ -377,8 +384,8 @@ reporting #555.
 
 - Cached `Intl.DateTimeFormat` instances per timezone, making timezone-aware scheduling noticeably
   faster (based on #389).
-- Date-based jobs dated up to 1 second in the past now fire immediately, so a job created for
-  "now" is not lost to the time it took to create it. Older dates fire only with `allowPast: true`.
+- Date-based jobs dated up to 1 second in the past now fire immediately, so a job created for "now"
+  is not lost to the time it took to create it. Older dates fire only with `allowPast: true`.
   Previously a date-based job in the past never fired (#348, #349).
 - Clarified `dayOffset` JSDoc and completed missing option documentation, including iterator usage,
   `allowPast`, and DST behavior.
@@ -398,18 +405,20 @@ reporting #555.
   like `2026-01-01T00:00:00Z`, are read as that exact instant (#401).
 - Fixed `startAt` given as a `Date` being searched in system local time on jobs with `utcOffset`.
 - Fixed `previousRuns()` throwing for patterns with month-specific wildcards (e.g., `0 9 * 4 *`)
-  when the reference date falls outside allowed months, and for leap-day patterns (`0 0 29 2 *`)
-  in leap years (#408, #409).
+  when the reference date falls outside allowed months, and for leap-day patterns (`0 0 29 2 *`) in
+  leap years (#408, #409).
 - Fixed patterns that can never match: `previousRuns()` threw a `TypeError` for patterns like
-  `0 0 30 2 *`, and `nextRun()`, `nextRuns()` and `previousRuns()` threw `Maximum call stack size
-  exceeded` for `0 0 16 * 5#L` with `domAndDow: true`. They now return `null` and an empty list.
+  `0 0 30 2 *`, and `nextRun()`, `nextRuns()` and `previousRuns()` threw
+  `Maximum call stack size
+  exceeded` for `0 0 16 * 5#L` with `domAndDow: true`. They now return
+  `null` and an empty list.
 - Fixed scheduling after system clock changes: occurrences silently skipped after forward clock
   steps (#388, #393), timer and target disagreeing after backward clock steps (#417), and timer
   targets for `dayOffset` schedules and protected jobs (#395).
-- Fixed `isRunning()`, `nextRun()` and `msToNext()` disagreeing with the scheduler when
-  `dayOffset` is set.
-- Fixed `TimeoutNegativeWarning` when a timer delay was negative. Negative delays are now clamped
-  to 0 (#370, #369).
+- Fixed `isRunning()`, `nextRun()` and `msToNext()` disagreeing with the scheduler when `dayOffset`
+  is set.
+- Fixed `TimeoutNegativeWarning` when a timer delay was negative. Negative delays are now clamped to
+  0 (#370, #369).
 - Fixed `?` in day-of-month or day-of-week behaving differently from `*`: `0 0 ? * MON` ran every
   day instead of every Monday (#392).
 - Fixed `nextRun()`, `nextRuns()`, `msToNext()` and scheduling throwing a `TypeError` when a
@@ -419,16 +428,16 @@ reporting #555.
 - Fixed the `@deprecated` JSDoc tag being on `dayOffset` instead of `legacyMode`.
 - Fixed ISO 8601 strings losing their milliseconds on jobs without `timezone`: a one-off date like
   `2030-01-01T00:00:00.700Z` ran at `.000`, and strings and `Date`s could differ in `stopAt`,
-  one-off dates, `nextRun()` and `msToNext()`. Also fixed a one-off date given as a string, later
-  in the same second as `startAt`, never running. Jobs with a named `timezone` still work in whole
+  one-off dates, `nextRun()` and `msToNext()`. Also fixed a one-off date given as a string, later in
+  the same second as `startAt`, never running. Jobs with a named `timezone` still work in whole
   seconds, as in 10.x.
 
 ### CI / Build
 
-- Updated workflow and packaging metadata around publish/test setup. The published package
-  metadata now comes from the committed `package.json`; `build/package.template.json` is removed.
-- Switched declaration bundling from esbuild to rollup with rollup-plugin-dts, restoring dist
-  parity with previous releases.
+- Updated workflow and packaging metadata around publish/test setup. The published package metadata
+  now comes from the committed `package.json`; `build/package.template.json` is removed.
+- Switched declaration bundling from esbuild to rollup with rollup-plugin-dts, restoring dist parity
+  with previous releases.
 - Development is now Node.js-first: `package.json` is committed and is the source of truth for
   version, scripts and dev dependencies, the build script runs on Node.js (`npm run build`), and
   tests run with `npm test`. Deno is still supported (`deno task test`, fmt/lint, JSR publishing),

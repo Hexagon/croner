@@ -156,6 +156,14 @@ class Cron<T = undefined> {
    */
   private _stopAtRoundingMs = 0;
   /**
+   * The last run, if it was started by trigger(). See _nextTarget.
+   */
+  private _manualRun: CronDate<T> | undefined;
+  /**
+   * The last time that has passed counted from the last run, see _next
+   */
+  private _passedRun: { last: CronDate<T>; run: CronDate<T> } | undefined;
+  /**
    * The last run before now that _calculatePreviousRun found for startAt and interval
    */
   private _lastIntervalRun: { startAtMs: number; run: CronDate<T> } | undefined;
@@ -194,9 +202,9 @@ class Cron<T = undefined> {
     fromStartDate = false,
   ): Date | null {
     let next = this._next(reference, now, undefined, fromStartDate);
-    // Without a reference, the scheduler skips a run on the startAt grid that is too close to the
-    // last run, as after a manual or late one
-    const lastRun = this._states.currentRun;
+    // Without a reference, a run on the startAt grid that is too close to a manual run is skipped.
+    // A scheduled run counts from when it was due, so starting late does not skip the next one
+    const lastRun = this._manualRun;
     if (
       next && !reference && this._startAt && this.options.interval && lastRun &&
       lastRun.getTime() <= now.getTime()
@@ -662,7 +670,7 @@ class Cron<T = undefined> {
     return this._schedule(func);
   }
 
-  private _schedule(func?: CronCallback<T>, now?: Date, pending?: Date): Cron<T> {
+  private _schedule(func?: CronCallback<T>, now?: Date): Cron<T> {
     // If a function is already scheduled, bail out
     if (func && this.fn) {
       throw new Error(
@@ -677,29 +685,13 @@ class Cron<T = undefined> {
     // Cancel any existing timer before arming a new one
     this._clearTimeout();
 
-    // Get the target date based on previous run. If the clock has stepped backward
-    // (currentRun > now), use the current time instead, so target and waitMs agree.
+    // The job runs when nextRun() says. That does not depend on when it is asked: a wakeup before
+    // the run, as when the wait is capped at maxDelay, gives the same run again.
     const currentTime = now ?? new Date();
-    let previousRun = this._states.currentRun;
-    if (previousRun && previousRun.getTime() > currentTime.getTime()) previousRun = undefined;
-    let target = this._nextTarget(previousRun, currentTime);
+    const next = this._nextTarget(undefined, currentTime);
 
-    // After a skipped run, keep its replacement across capped waits. Recalculating the
-    // interval from each wakeup would keep pushing the replacement into the future.
-    if (target && target <= currentTime && pending && pending > currentTime) {
-      target = pending;
-    }
-
-    // Get actual ms to next run, bail out early if any of them is null (no next run). Without
-    // startAt, wait for the target while it is ahead: with interval, the next run counted from now
-    // moves forward on each early wakeup, so a wait capped at maxDelay would never reach a target
-    // further away. With startAt, the next run is on the startAt grid, which a late run does not
-    // move. A target that has passed, as when paused or blocked, waits for the next run from now.
-    // The deadline below handles a run too close to the last one, so _nextTarget is not used here.
-    const next = target && !this._startAt && target.getTime() > currentTime.getTime()
-      ? target
-      : this._next(undefined, currentTime)?.getDate(false) ?? null;
-    if (target === null || next === null || isNaN(next.getTime())) {
+    // Bail out early if there is no next run
+    if (next === null || isNaN(next.getTime())) {
       if (this.fn !== undefined) {
         this.stop();
       }
@@ -722,10 +714,7 @@ class Cron<T = undefined> {
     // Start the timer loop
     // _checkTrigger will either call _trigger (if it's time, croner isn't paused and whatever),
     // or recurse back to this function to wait for next trigger
-    // A capped wakeup must respect both the next match and the minimum interval
-    // since the last run, which can end later if a startAt job ran late.
-    const deadline = target > next ? target : next;
-    this._states.currentTimeout = setTimeout(() => this._checkTrigger(deadline), waitMs);
+    this._states.currentTimeout = setTimeout(() => this._checkTrigger(next), waitMs);
 
     // If unref option is set - unref the current timeout, which allows the process to exit even if there is a pending schedule
     if (this._states.currentTimeout && this.options.unref) {
@@ -738,7 +727,7 @@ class Cron<T = undefined> {
   /**
    * Internal function to trigger a run, used by both scheduled and manual trigger
    */
-  private async _trigger(initiationDate: Date = new Date()) {
+  private async _trigger(initiationDate: Date) {
     this._states.running++;
 
     this._states.currentRun = new CronDate<T>(
@@ -778,7 +767,9 @@ class Cron<T = undefined> {
    * Trigger a run manually
    */
   public async trigger() {
-    const run = this._trigger();
+    const now = new Date();
+    this._manualRun = new CronDate<T>(now, this.getTz());
+    const run = this._trigger(now);
     // The interval counts from this run too, so move a waiting run that would come too early
     if (this.options.interval && this._states.currentTimeout !== undefined) this._schedule();
     await run;
@@ -812,6 +803,7 @@ class Cron<T = undefined> {
       }
 
       // We do not await this
+      this._manualRun = undefined;
       this._trigger(now);
     } else {
       // If this trigger were blocked, and protect is a function, trigger protect (without awaiting it, even if it's an synchronous function)
@@ -821,7 +813,7 @@ class Cron<T = undefined> {
     }
 
     // Always reschedule
-    this._schedule(undefined, shouldRun ? undefined : now, target);
+    this._schedule(undefined, shouldRun ? undefined : now);
   }
 
   /**
@@ -864,14 +856,19 @@ class Cron<T = undefined> {
     } else if (
       !previousRun && this.options.interval && this._states.currentRun && !this._states.once
     ) {
-      // Without a reference, the interval counts from the last run, as the scheduler does. If
-      // the run after it has passed, as when paused, the scheduler counts from now instead.
-      const lastRun = this._states.currentRun;
+      // Without a reference, the interval counts from the last run. Runs that have passed since
+      // then without starting, as when paused or blocked by protect, count as if they had run, as
+      // they do on the startAt grid
       const nowMs = (now ?? new Date()).getTime();
-      const fromLastRun = lastRun.getTime() <= nowMs
-        ? this._findOccurrence(lastRun.getTime(), 1, true)
-        : null;
-      if (fromLastRun && fromLastRun.getTime() > nowMs) previousRun = lastRun;
+      // Continue from the last one found, so that a job paused for long does not walk them all again
+      const last = this._states.currentRun;
+      const passed = this._passedRun?.last === last && this._passedRun.run.getTime() <= nowMs
+        ? this._passedRun.run
+        : last;
+      previousRun = this._intervalRunsBefore(passed, nowMs + 1, 1)[0];
+      this._passedRun = previousRun ? { last, run: previousRun } : undefined;
+      // If the clock went back to before the last run there is none, and the next match runs
+      hasPreviousRun = !!previousRun;
     }
 
     // Search from the exact reference instant

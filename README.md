@@ -170,7 +170,7 @@ When the error is about one field, `field` names it (`second`, `minute`, `hour`,
 | timezone     | undefined      | String         | Timezone in Europe/Stockholm format   |
 | startAt      | undefined      | String\|Date   | Date, or ISO 8601 formatted datetime (2021-10-17T23:43:00)<br>in local time (according to the timezone or utcOffset option if passed). Inclusive, a run exactly at startAt is included (except when `interval` is set) |
 | stopAt       | undefined      | String\|Date   | Date, or ISO 8601 formatted datetime (2021-10-17T23:43:00)<br>in local time (according to the timezone or utcOffset option if passed). Exclusive, a run exactly at stopAt is not included |
-| interval     | 0              | Number         | Minimum number of seconds between triggers. Without `startAt`, a date passed to `nextRun()`, `nextRuns()`, `msToNext()` or `enumerate()` counts as the previous run, see [Status](#status). |
+| interval     | 0              | Number         | Minimum number of seconds between triggers. With `startAt`, it is counted from when each run was due, so a run that starts late does not move or skip the next one, which can then start less than `interval` seconds after it. A manual `trigger()` counts from when it was made. Without `startAt`, it is counted from when the last run started, and a date passed to `nextRun()`, `nextRuns()`, `msToNext()` or `enumerate()` counts as the previous run, see [Status](#status). |
 | paused       | false          | Boolean        | If the job should be paused from start. |
 | context      | undefined      | Any            | Passed as the second parameter to triggered function |
 | domAndDow    | false          | boolean        | Combine day-of-month and day-of-week using true = AND, false = OR (default) |

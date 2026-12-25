@@ -50,7 +50,9 @@ interface CronOptions<T = undefined> {
   maxRuns?: number;
 
   /**
-   * The minimum interval between job executions, in seconds.
+   * The minimum interval between job executions, in seconds. With `startAt`, it is counted from when
+   * each run was due, so a run that starts late does not skip the next one. Otherwise it is counted
+   * from when the last run started.
    * @default 0
    */
   interval?: number;
