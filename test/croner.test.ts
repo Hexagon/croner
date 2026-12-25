@@ -983,6 +983,34 @@ test("Fire-once job scheduled significantly in past (> 1s) should not fire", fun
   job.stop();
 });
 
+test("startAt and interval do not override allowPast for a one-off job", () => {
+  const RealDate = Date;
+  const now = RealDate.parse("2026-06-01T00:00:10Z");
+  const once = new RealDate("2026-06-01T00:00:02Z");
+  const startAt = "2026-06-01T00:00:00Z";
+  globalThis.Date = new Proxy(RealDate, {
+    construct(target, args, newTarget) {
+      return Reflect.construct(target, args.length === 0 ? [now] : args, newTarget);
+    },
+    get(target, property, receiver) {
+      return property === "now" ? () => now : Reflect.get(target, property, receiver);
+    },
+  });
+
+  try {
+    for (const allowPast of [false, true]) {
+      const job = new Cron(once, { utcOffset: 0, startAt, interval: 3600, allowPast });
+      assertEquals(job.nextRun(), allowPast ? once : null);
+      assertEquals(job.nextRuns(2), allowPast ? [once] : []);
+      assertEquals(job.msToNext(), allowPast ? -8000 : null);
+      assertEquals(job.nextRun(new Date()), null);
+      assertEquals(job.previousRuns(2), [once]);
+    }
+  } finally {
+    globalThis.Date = RealDate;
+  }
+});
+
 test(
   "Fire-once job with allowPast: true should fire even if significantly in past",
   //@ts-ignore

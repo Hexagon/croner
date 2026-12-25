@@ -9,6 +9,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A one-off job with both `startAt` and `interval` could fire immediately even when it was more
+  than a second overdue and `allowPast` was false.
 - ISO strings without an offset that include surrounding whitespace (such as `" 2026-03-08 02:30:00 "`)
   now preserve their wall-clock time instead of falling back to the host timezone, avoiding a
   one-hour shift when the time falls inside a host DST gap.
