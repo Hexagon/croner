@@ -105,9 +105,10 @@ function parseISOLocal(dtStr: string, tz?: string): { tp: TimePoint; ms: number 
   // Date.parse reads a local time in the system timezone, which moves a time that is in a DST
   // gap there, and reads a date without a time as UTC. In the standard format, read the date and
   // time as UTC instead, to keep the wall clock time. A date without a time means 00:00:00.
-  const m = /^((?:[+-]\d{6}|\d{4})-\d{2}-\d{2})(?:[Tt ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?))?$/.exec(
-    dtStr,
-  );
+  const m =
+    /^\s*((?:[+-]\d{6}|\d{4})-\d{2}-\d{2})(?:[Tt ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?))?\s*$/.exec(
+      dtStr,
+    );
   const wall = m ? new Date(Date.parse(`${m[1]}T${m[2] ?? "00:00:00"}Z`)) : undefined;
   if (wall && !isNaN(wall.getTime())) {
     return {

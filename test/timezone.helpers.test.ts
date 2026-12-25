@@ -167,3 +167,22 @@ test("createTimePoint returns expected structure", () => {
   const tp = createTimePoint(2025, 2, 3, 4, 5, 6, "Etc/UTC");
   assertEquals(tp, { y: 2025, m: 2, d: 3, h: 4, i: 5, s: 6, tz: "Etc/UTC" });
 });
+
+test("fromTZISO preserves wall-clock time for ISO strings with surrounding whitespace", () => {
+  // 02:30 on 2026-03-08 is in the spring-forward gap of America/New_York, and 02:30 on
+  // 2026-10-04 is in the gap of Australia/Adelaide (both CI host timezones). Both exist in
+  // Asia/Tokyo.
+  assertEquals(
+    fromTZISO(" 2026-03-08 02:30:00 ", "Asia/Tokyo").toISOString(),
+    fromTZISO("2026-03-08 02:30:00", "Asia/Tokyo").toISOString(),
+  );
+  assertEquals(
+    fromTZISO("\t2026-10-04 02:30:00\n", "Asia/Tokyo").toISOString(),
+    fromTZISO("2026-10-04 02:30:00", "Asia/Tokyo").toISOString(),
+  );
+  assertEquals(
+    fromTZISO(" 2026-01-15 ", "Etc/UTC").toISOString(),
+    fromTZISO("2026-01-15", "Etc/UTC").toISOString(),
+  );
+  assertThrows(() => fromTZISO(" 2026-04-31 ", "Etc/UTC"));
+});
