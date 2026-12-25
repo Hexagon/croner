@@ -14,6 +14,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   late run: with a run every other Friday and a `trigger()` the day before one, `nextRun()` gave
   that Friday, while the job ran two weeks later. They now give the run after it.
 
+### Documentation
+
+- Corrected the README for `startAt` with `interval`. A matching `startAt` is included.
+  The interval counts from the first match (#494).
+
 ## [11.2.1] - 2026-12-24
 
 ### Changed

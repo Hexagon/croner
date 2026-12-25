@@ -168,7 +168,7 @@ When the error is about one field, `field` names it (`second`, `minute`, `hour`,
 | maxRuns      | Infinite       | Number         |                                       |
 | catch	       | false          | Boolean\|Function        | Catch unhandled errors in triggered function. Passing `true` will silently ignore errors. Passing a callback function will trigger this callback on error. |
 | timezone     | undefined      | String         | Timezone in Europe/Stockholm format   |
-| startAt      | undefined      | String\|Date   | Date, or ISO 8601 formatted datetime (2021-10-17T23:43:00)<br>in local time (according to the timezone or utcOffset option if passed). Inclusive, a run exactly at startAt is included (except when `interval` is set) |
+| startAt      | undefined      | String\|Date   | Date, or ISO 8601 formatted datetime (2021-10-17T23:43:00)<br>in local time (according to the timezone or utcOffset option if passed). Inclusive. The first run is the first pattern match at or after `startAt`, even with `interval` set. |
 | stopAt       | undefined      | String\|Date   | Date, or ISO 8601 formatted datetime (2021-10-17T23:43:00)<br>in local time (according to the timezone or utcOffset option if passed). Exclusive, a run exactly at stopAt is not included |
 | interval     | 0              | Number         | Minimum number of seconds between triggers. Without `startAt`, a date passed to `nextRun()`, `nextRuns()`, `msToNext()` or `enumerate()` counts as the previous run, see [Status](#status). |
 | paused       | false          | Boolean        | If the job should be paused from start. |
