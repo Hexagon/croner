@@ -167,9 +167,9 @@ class Cron<T = undefined> {
    */
   private _manualRun: CronDate<T> | undefined;
   /**
-   * The last time skipped by a timer or found in the interval lookback, see _next
+   * The last timer skip and the latest lookback result, which can be in the future after a rollback.
    */
-  private _passedRun: { last: CronDate<T>; run: CronDate<T> } | undefined;
+  private _passedRun: { last: CronDate<T>; skipped?: CronDate<T>; run?: CronDate<T> } | undefined;
   /**
    * The last run before now that _calculatePreviousRun found for startAt and interval
    */
@@ -842,7 +842,7 @@ class Cron<T = undefined> {
         this.options.interval && !this._startAt && !this._states.once && last &&
         target.getTime() > last.getTime()
       ) {
-        this._passedRun = { last, run: new CronDate<T>(target, this.getTz()) };
+        this._passedRun = { last, skipped: new CronDate<T>(target, this.getTz()) };
       }
       // If this trigger were blocked, and protect is a function, trigger protect (without awaiting it, even if it's an synchronous function)
       if (shouldRun && isBlocked && isFunction(this.options.protect)) {
@@ -901,11 +901,15 @@ class Cron<T = undefined> {
       const nowMs = (now ?? new Date()).getTime();
       // Continue from the last one found, so that a job paused for long does not walk them all again
       const last = this._states.currentRun;
-      const passed = this._passedRun?.last === last && this._passedRun.run.getTime() <= nowMs
-        ? this._passedRun.run
-        : last;
+      const cached = this._passedRun?.last === last ? this._passedRun : undefined;
+      const skipped = cached?.skipped;
+      let passed = cached?.run && cached.run.getTime() <= nowMs ? cached.run : last;
+      // The clock can go back past the lookback result without going back past a timer skip.
+      if (skipped && skipped.getTime() <= nowMs && skipped.getTime() > passed.getTime()) {
+        passed = skipped;
+      }
       previousRun = this._lastPassedIntervalRun(passed, nowMs);
-      this._passedRun = previousRun ? { last, run: previousRun } : undefined;
+      this._passedRun = previousRun || skipped ? { last, skipped, run: previousRun } : undefined;
       // If the clock went back to before the last run there is none, and the next match runs
       hasPreviousRun = !!previousRun;
     }

@@ -15,6 +15,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- With `interval` and no `startAt`, a skipped run could fire after the clock stepped back if
+  `nextRun()` was called while the clock was ahead.
 - With `interval` and no `startAt`, `nextRun()` can skip replaying missed runs after a clock
   jump when a recent gap between matches determines the next run (#591).
 - With `interval` and no `startAt`, a late start could let a run skipped by `pause()` or
