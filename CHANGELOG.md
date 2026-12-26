@@ -47,7 +47,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   was due. The next run can start less than `interval` seconds after a late one (#569).
 - With `interval` but no `startAt`, `nextRun()` gave a later time than the job ran at after runs
   were skipped by `pause()` or `protect`. The skipped times now count as runs in both, as they do
-  with `startAt`.
+  with `startAt`. After a pause or clock jump of more than 31 days, or with more skipped runs than
+  can be counted quickly, the interval counts from the current time instead, as before.
 - With `interval` but no `startAt`, a job stood still when the clock was set back, until the clock
   had passed the last run again. It now runs at the next match.
 - `previousRun()` went back to an earlier run when runs overlapped and the earlier one finished

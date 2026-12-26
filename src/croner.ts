@@ -863,6 +863,10 @@ class Cron<T = undefined> {
     bounds?: { startAt?: CronDate<T>; stopAt?: CronDate<T> },
     fromStartDate = false,
   ) {
+    // A stopped job, or one that has used up maxRuns, has no next run. Return before any lookback
+    if (this._states.kill || this._states.maxRuns !== undefined && this._states.maxRuns <= 0) {
+      return null;
+    }
     const startAt = bounds ? bounds.startAt : this._startAt;
     const stopAt = bounds ? bounds.stopAt : this._stopAt;
     const isEnumerating = !!previousRun;
@@ -964,7 +968,12 @@ class Cron<T = undefined> {
     // Scan recent interval-sized windows backwards, only when the walk could be long.
     // An anchor must be the first match in its window: any earlier one is too close.
     // The interval walk can end at the supported year boundaries, even if a raw match exists.
-    if (first.year >= 1 && nowMs - firstMs >= windows * intervalMs) {
+    // Skip the scan when no window has a match, as for a sparse pattern with a short interval
+    const recent = first.year >= 1 && nowMs - firstMs >= windows * intervalMs
+      ? this._findOccurrence(nowMs - windows * intervalMs, 1)
+      : null;
+    let anchored = false;
+    if (recent && recent.getTime() <= nowMs) {
       for (let i = 0; i < windows; i++) {
         const end = nowMs - i * intervalMs;
         const match = this._findOccurrence(end - intervalMs, 1);
@@ -976,11 +985,23 @@ class Cron<T = undefined> {
         // enough and there are no pattern matches in the preceding open interval.
         if (this._findOccurrence(ms - intervalMs, 1)?.getTime() === ms) {
           first = match;
+          anchored = true;
           break;
         }
       }
     }
-    return this._intervalRunsBefore(first, nowMs + 1, 1)[0];
+    // Without an anchor, the walk goes through every run since the last one, and the search for
+    // UTC offset changes through every hour. Past a limit, as after a long pause or a clock jump
+    // with a pattern that matches often, count the interval from now instead, as if a run had
+    // started now, as 11.2.1 did. The caller keeps this run, so later calls continue from it and
+    // give the same next run.
+    const gapMs = nowMs - first.getTime();
+    const tooLong = !anchored && gapMs > MAX_PASSED_RUN_MS;
+    const runs = tooLong
+      ? null
+      : this._intervalRunsBefore(first, nowMs + 1, 1, true, MAX_PASSED_RUN_STEPS);
+    if (runs) return runs[0];
+    return new CronDate<T>(new Date(nowMs), this.getTz());
   }
 
   /**
@@ -1217,7 +1238,7 @@ class Cron<T = undefined> {
     }
 
     // A run after now has not happened yet, it is the next run
-    previous = this._intervalRunsBefore(previous, nowMs + 1, 1)[0];
+    previous = this._intervalRunsBefore(previous, nowMs + 1, 1)![0];
     const cache = { startAtMs: startAt.getTime(), run: previous };
     if (fromDate) this._lastIntervalRunFromDate = cache;
     else this._lastIntervalRun = cache;
@@ -1233,7 +1254,7 @@ class Cron<T = undefined> {
     if (!(n > 0)) return [];
     const startAtMs = startAt.getTime();
     const endMs = Math.min(referenceMs, this._stopAt?.getTime() ?? Infinity);
-    const walk = (run: CronDate<T> | null) => this._intervalRunsBefore(run, endMs, n);
+    const walk = (run: CronDate<T> | null) => this._intervalRunsBefore(run, endMs, n)!;
 
     // Continue from the first run of an earlier call, if there are enough runs after it
     const cached = this._lastIntervalRunFromDate;
@@ -1256,13 +1277,16 @@ class Cron<T = undefined> {
    * Within an hour or a day, the matches also repeat every minute or hour when every minute, or
    * every minute and hour, matches (see _repeatTime). Shorter cycles are skipped there too, up to
    * the end of that hour or day, so that patterns that match often do not walk a day of runs.
+   *
+   * Returns null if that takes more than maxSteps runs.
    */
   private _intervalRunsBefore(
     first: CronDate<T> | null,
     endMs: number,
     n: number,
     skip = true,
-  ): CronDate<T>[] {
+    maxSteps = Infinity,
+  ): CronDate<T>[] | null {
     const runs: CronDate<T>[] = [];
     const intervalMs = this.options.interval! * 1000;
     const periodMs = (skip ? this._repeatDays() ?? 0 : 0) * MS_PER_DAY;
@@ -1280,8 +1304,10 @@ class Cron<T = undefined> {
     let resumeMs = -Infinity;
     let skipped = false;
     let index = 0;
+    let steps = 0;
     let run = first;
     while (run && run.getTime() < endMs) {
+      if (++steps > maxSteps) return null;
       const ms = run.getTime();
       runs.push(run);
       if (runs.length > n) runs.shift();
@@ -1335,9 +1361,13 @@ class Cron<T = undefined> {
           // Keep enough cycles ahead of endMs to find the last n runs in, the run skipped to in
           // the same hour or day, and the offset the same from before the cycle to a cycle after
           // that run. Each search for a run then stays within one cycle of the run it starts from
+          // endMs can be in an hour without matches after this hour or day, and the last n runs
+          // are then the ones before its end, so keep enough cycles before the end for them too
+          const runsPerCycle = index - earlier.index;
           let limitMs = Math.min(
-            endMs - (Math.ceil(n / (index - earlier.index)) + 1) * cycleMs,
-            (current + 1) * repeat.segmentMs - offsetMs - 1000,
+            endMs - (Math.ceil(n / runsPerCycle) + 1) * cycleMs,
+            (current + 1) * repeat.segmentMs - offsetMs - 1000 -
+              Math.ceil((n - 1) / runsPerCycle) * cycleMs,
           );
           const changeMs = nextOffsetChange(
             earlier.ms - MS_PER_HOUR,
@@ -1365,7 +1395,9 @@ class Cron<T = undefined> {
       index++;
     }
     // Too few runs were left after a skip, as when the offset changed shortly before endMs
-    if (skipped && runs.length < n) return this._intervalRunsBefore(first, endMs, n, false);
+    if (skipped && runs.length < n) {
+      return this._intervalRunsBefore(first, endMs, n, false, maxSteps - steps);
+    }
     return runs;
   }
 
@@ -1413,6 +1445,13 @@ class Cron<T = undefined> {
  * it, look up to a day around it.
  */
 const MAX_CYCLE_RUNS = 100000;
+/**
+ * How many runs, and how long a time, _lastPassedIntervalRun walks through to find the last run
+ * before now without startAt. Past that, the interval counts from now. This keeps the lookback
+ * after a long pause or a clock jump to about 0.2 s at most, from up to 11 s.
+ */
+const MAX_PASSED_RUN_STEPS = 3000;
+const MAX_PASSED_RUN_MS = 31 * MS_PER_DAY;
 const CYCLE_MARGIN_MS = 2 * MS_PER_DAY;
 
 /**

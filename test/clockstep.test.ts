@@ -324,7 +324,7 @@ for (
       interval: 2,
       end: "2026-01-02T00:00:02Z",
       next: 2,
-      maxSearches: 3,
+      maxSearches: 4,
     },
     {
       name: "irregular gaps",
@@ -332,7 +332,7 @@ for (
       interval: 5,
       end: "2026-01-02T12:00:02Z",
       next: 2,
-      maxSearches: 6,
+      maxSearches: 7,
       manual: true,
     },
     {
@@ -341,7 +341,7 @@ for (
       interval: 2,
       end: "2026-03-29T12:00:02Z",
       next: 2,
-      maxSearches: 3,
+      maxSearches: 4,
       manual: true,
     },
   ]
@@ -658,6 +658,125 @@ test("nextRun() from a date ignores a manual trigger with startAt and interval",
     const next = new Date("2026-01-16T09:00:00Z");
     assertEquals(job.nextRun(new Date("2026-01-15T12:00:00Z")), next);
     assertEquals(job.nextRuns(1, new Date("2026-01-15T12:00:00Z")), [next]);
+  } finally {
+    clock.restore();
+  }
+});
+
+for (
+  const { name, pattern, interval, days, maxSearches } of [
+    // Every walk step finds a run, without a cycle to skip, so the walk stops at its limit
+    {
+      name: "many runs",
+      pattern: "* 1-59 1-23 1-28 * *",
+      interval: 2,
+      days: 30,
+      maxSearches: 3200,
+    },
+    // More than the longest time the walk covers
+    { name: "a long time", pattern: "* * * * * *", interval: 10, days: 20_000, maxSearches: 100 },
+  ]
+) {
+  test(`nextRun() after a pause with ${name} counts the interval from now`, async () => {
+    const firstMs = Date.parse("2026-06-10T12:00:00Z");
+    const clock = useClock(firstMs);
+    const job = new Cron(pattern, { interval, timezone: "Europe/Stockholm" }, () => {});
+    try {
+      job.pause();
+      await job.trigger();
+
+      const internal = job as unknown as { _findOccurrence: (...args: unknown[]) => unknown };
+      const find = internal._findOccurrence.bind(job);
+      let searches = 0;
+      internal._findOccurrence = (...args: unknown[]) => {
+        searches++;
+        return find(...args);
+      };
+
+      const nowMs = firstMs + days * 86_400_000 + 500;
+      clock.setNow(nowMs);
+      const next = job.nextRun()!.getTime();
+      assertEquals(searches <= maxSearches, true, `${searches} searches`);
+      // As 11.2.1 did, the next run is the first match at least the interval from now
+      assertEquals(next >= nowMs + (interval - 1) * 1000, true, new Date(next).toISOString());
+      assertEquals(next <= nowMs + (interval + 60) * 1000, true, new Date(next).toISOString());
+      // Later calls continue from there and give the same run
+      clock.setNow(nowMs + 1000);
+      assertEquals(job.nextRun()?.getTime(), next);
+    } finally {
+      job.stop();
+      clock.restore();
+    }
+  });
+}
+
+test("a resumed job runs after a long pause when the walk is too long, with an interval over 30 s", async () => {
+  const firstMs = Date.parse("2026-06-10T12:00:00Z");
+  const clock = useClock(firstMs);
+  let runs = 0;
+  const job = new Cron("* * * * * *", { interval: 120, timezone: "Europe/Stockholm" }, () => {
+    runs++;
+  });
+  try {
+    job.pause();
+    await job.trigger();
+    assertEquals(runs, 1);
+    const nowMs = firstMs + 40 * 86_400_000;
+    clock.setNow(nowMs);
+    job.resume();
+    // Each wakeup, capped at 30 s, keeps the target, so the job runs instead of moving it ahead
+    const target = job.nextRun()!.getTime();
+    for (let t = nowMs; runs === 1 && t <= target + 30_000; t += 30_000) {
+      clock.setNow(Math.min(t, target));
+      clock.timeouts.at(-1)!.callback();
+      if (t < target) assertEquals(job.nextRun()?.getTime(), target);
+    }
+    assertEquals(runs, 2);
+  } finally {
+    job.stop();
+    clock.restore();
+  }
+});
+
+test("nextRun() with a sparse pattern and a short interval does not scan the recent windows", async () => {
+  const firstMs = Date.parse("2026-06-10T12:00:00Z");
+  const clock = useClock(firstMs);
+  const job = new Cron("0 0 * * * *", { interval: 5, timezone: "Europe/Stockholm" });
+  try {
+    await job.trigger();
+    const internal = job as unknown as { _findOccurrence: (...args: unknown[]) => unknown };
+    const find = internal._findOccurrence.bind(job);
+    let searches = 0;
+    internal._findOccurrence = (...args: unknown[]) => {
+      searches++;
+      return find(...args);
+    };
+    clock.setNow(firstMs + 30 * 60_000);
+    assertEquals(job.nextRun(), new Date("2026-06-10T13:00:00Z"));
+    assertEquals(searches <= 4, true, `${searches} searches`);
+  } finally {
+    job.stop();
+    clock.restore();
+  }
+});
+
+test("nextRun() of a stopped interval job does no lookback", async () => {
+  const firstMs = Date.parse("2026-06-10T12:00:00Z");
+  const clock = useClock(firstMs);
+  const job = new Cron("* * * * * *", { interval: 2, timezone: "Europe/Stockholm" });
+  try {
+    await job.trigger();
+    job.stop();
+    const internal = job as unknown as { _findOccurrence: (...args: unknown[]) => unknown };
+    let searches = 0;
+    const find = internal._findOccurrence.bind(job);
+    internal._findOccurrence = (...args: unknown[]) => {
+      searches++;
+      return find(...args);
+    };
+    clock.setNow(firstMs + 10 * 86_400_000);
+    assertEquals(job.nextRun(), null);
+    assertEquals(searches, 0);
   } finally {
     clock.restore();
   }
