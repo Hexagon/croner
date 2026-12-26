@@ -316,27 +316,77 @@ test("a non-protected job uses consistent timer and target after a backward cloc
   }
 });
 
-test("nextRun() skips the interval walk after a clock jump when a gap fixes the next run", () => {
-  const start = Date.UTC(2026, 0, 1);
-  const clock = useClock(start);
-  const job = new Cron("*/2 * * * * *", { interval: 2, timezone: "Europe/Stockholm" });
+for (
+  const { name, pattern, interval, end, next, maxSearches, manual } of [
+    {
+      name: "regular gaps",
+      pattern: "*/2",
+      interval: 2,
+      end: "2026-01-02T00:00:02Z",
+      next: 2,
+      maxSearches: 3,
+    },
+    {
+      name: "irregular gaps",
+      pattern: "0,4,19,56",
+      interval: 5,
+      end: "2026-01-02T12:00:02Z",
+      next: 2,
+      maxSearches: 6,
+      manual: true,
+    },
+    {
+      name: "a DST jump",
+      pattern: "*/2",
+      interval: 2,
+      end: "2026-03-29T12:00:02Z",
+      next: 2,
+      maxSearches: 3,
+      manual: true,
+    },
+  ]
+) {
+  test(`nextRun() skips the interval walk after a clock jump with ${name}`, async () => {
+    const endMs = Date.parse(end);
+    const first = endMs - 86_400_000;
+    const clock = useClock(first - 2000);
+    const job = new Cron(`${pattern} * * * * *`, { interval, timezone: "Europe/Stockholm" });
+    try {
+      if (manual) {
+        clock.setNow(first);
+        await job.trigger();
+      } else {
+        job.schedule(() => {});
+        clock.setNow(first);
+        clock.timeouts[0].callback();
+      }
+      job.pause();
+
+      const internal = job as unknown as { _findOccurrence: (...args: unknown[]) => unknown };
+      const find = internal._findOccurrence.bind(job);
+      let searches = 0;
+      internal._findOccurrence = (...args: unknown[]) => {
+        searches++;
+        return find(...args);
+      };
+
+      clock.setNow(endMs);
+      assertEquals(job.nextRun(), new Date(endMs + next * 1000));
+      assertEquals(searches <= maxSearches, true, `${searches} searches`);
+    } finally {
+      job.stop();
+      clock.restore();
+    }
+  });
+}
+
+test("an interval cannot anchor after a clock jump from before year 1", async () => {
+  const clock = useClock(Date.parse("0000-12-31T23:00:00Z"));
+  const job = new Cron("*/2 * * * * *", { interval: 2, timezone: "UTC" });
   try {
-    job.schedule(() => {});
-    clock.setNow(start + 2000);
-    clock.timeouts[0].callback();
-    job.pause();
-
-    const internal = job as unknown as { _findOccurrence: (...args: unknown[]) => unknown };
-    const find = internal._findOccurrence.bind(job);
-    let searches = 0;
-    internal._findOccurrence = (...args: unknown[]) => {
-      searches++;
-      return find(...args);
-    };
-
-    clock.setNow(start + 86_402_000);
-    assertEquals(job.nextRun(), new Date(start + 86_404_000));
-    assertEquals(searches <= 3, true, `${searches} searches`);
+    await job.trigger();
+    clock.setNow(Date.parse("0001-01-01T00:00:00Z"));
+    assertEquals(job.nextRun(), null);
   } finally {
     job.stop();
     clock.restore();

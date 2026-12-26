@@ -955,27 +955,25 @@ class Cron<T = undefined> {
   /** Find the last run at or before now, without a startAt grid. */
   private _lastPassedIntervalRun(first: CronDate<T>, nowMs: number): CronDate<T> | undefined {
     const firstMs = first.getTime();
-    const interval = this.options.interval!;
-    const intervalMs = interval * 1000;
-    // Only look for a shortcut on a long jump and a pattern that matches every day. Leave
-    // shifted dates and the edges of the supported years to the regular walk.
-    if (
-      nowMs - firstMs >= Math.max(MS_PER_HOUR, intervalMs) && interval > 0 &&
-      Number.isInteger(interval) &&
-      first.year > 1 && !this.options.dayOffset && this._repeatDays() === 1
-    ) {
-      const recent = this._findOccurrence(nowMs - intervalMs, 1);
-      if (recent && recent.year < 9999) {
-        const ms = recent.getTime();
-        const before = ms - intervalMs;
-        // With no match in (before, ms), no earlier run can prevent ms from running. It is
-        // also too close to now for another run to fit after it. Require a stable wall clock
-        // around the gap, so a skipped or repeated local time cannot change this reasoning.
-        if (
-          firstMs <= before && ms <= nowMs && this._findOccurrence(before, 1)?.getTime() === ms &&
-          nextOffsetChange(before - CYCLE_MARGIN_MS, ms + CYCLE_MARGIN_MS, this.getTz()) ===
-            undefined
-        ) return recent;
+    const intervalMs = this.options.interval! * 1000;
+    const windows = 32;
+    // Scan recent interval-sized windows backwards, only when the walk could be long.
+    // An anchor must be the first match in its window: any earlier one is too close.
+    // The interval walk can end at the supported year boundaries, even if a raw match exists.
+    if (first.year >= 1 && nowMs - firstMs >= windows * intervalMs) {
+      for (let i = 0; i < windows; i++) {
+        const end = nowMs - i * intervalMs;
+        const match = this._findOccurrence(end - intervalMs, 1);
+        if (!match || match.year > 9999) continue;
+        const ms = match.getTime();
+        if (ms > end || ms - intervalMs < firstMs) continue;
+
+        // No earlier run can block this match if even the last actual run is old
+        // enough and there are no pattern matches in the preceding open interval.
+        if (this._findOccurrence(ms - intervalMs, 1)?.getTime() === ms) {
+          first = match;
+          break;
+        }
       }
     }
     return this._intervalRunsBefore(first, nowMs + 1, 1)[0];

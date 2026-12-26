@@ -15,8 +15,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- With `interval` and no `startAt`, daily patterns can skip replaying missed runs after a
-  clock jump when a gap between matches determines the next run (#591).
+- With `interval` and no `startAt`, `nextRun()` can skip replaying missed runs after a clock
+  jump when a recent gap between matches determines the next run (#591).
 - With `interval` and no `startAt`, a late start could let a run skipped by `pause()` or
   `protect` fire as soon as the job resumed or was no longer busy.
 - A paused job no longer keeps the process alive. Its timer is unreferenced until the job is
