@@ -932,14 +932,17 @@ class Cron<T = undefined> {
     // - the job has already executed
     // - searching from a reference at or after the once time
     // - the once time is more than 1 second in the past, unless allowPast is set
-    // The once time is when the job runs, dayOffset included
+    // The once time is when the job runs, dayOffset included. In a named timezone that is on a
+    // whole second, up to 999 ms before the date as given, and how late a job is counts from the
+    // date as given
     if (onceRun) {
       const onceMs = onceRun.getTime();
-      const pastMs = referenceMs - onceMs;
       if (
         this._isBeforeStartAt(onceMs, startAt) || this._isAtOrAfterStopAt(onceMs, stopAt) ||
         (this._states.currentRun && onceMs <= this._states.currentRun.getTime()) ||
-        (isEnumerating ? pastMs >= 0 : pastMs > 1000 && !this.options.allowPast)
+        (isEnumerating
+          ? referenceMs >= onceMs
+          : referenceMs - this._toMs(onceRun) > 1000 && !this.options.allowPast)
       ) {
         return null;
       }
