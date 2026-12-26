@@ -88,6 +88,94 @@ async function settle() {
   for (let i = 0; i < 6; i++) await Promise.resolve();
 }
 
+for (const skipWith of ["pause", "protect"]) {
+  test(`interval counts a run skipped by ${skipWith} after a late start`, async () => {
+    const start = Date.UTC(2026, 0, 1);
+    const clock = useClock(start);
+    const runs: number[] = [];
+    let finish!: () => void;
+    const busy = new Promise<void>((resolve) => finish = resolve);
+    const job = new Cron("* * * * * *", {
+      utcOffset: 0,
+      interval: 5,
+      protect: skipWith === "protect",
+    });
+    try {
+      job.schedule(async () => {
+        runs.push(clock.now - start);
+        if (skipWith === "protect" && runs.length === 1) await busy;
+      });
+      clock.fire(5); // The first run starts just after 00:00:01.
+      if (skipWith === "pause") job.pause();
+      assertEquals(clock.timer()![1].at, start + 6000);
+      clock.fire(); // Skip 00:00:06 on time, then unblock before the next timer fires.
+      if (skipWith === "pause") job.resume();
+      finish();
+      await settle();
+
+      const next = job.nextRun();
+      const following = job.nextRuns(2);
+      const wait = job.msToNext();
+      const iterator = job.enumerate();
+      const enumerated = [iterator.next().value, iterator.next().value];
+      clock.fire(1); // Node delivers a zero-delay timer at least 1 ms later.
+      assertEquals(runs, [1005, 11001]);
+      const expected = [new Date(start + 11000), new Date(start + 16000)];
+      assertEquals(next, expected[0]);
+      assertEquals(following, expected);
+      assertEquals(wait, 5000);
+      assertEquals(enumerated, expected);
+    } finally {
+      finish();
+      job.stop();
+      clock.restore();
+    }
+  });
+}
+
+for (const withStopAt of [false, true]) {
+  test(`a time due during the callback still runs ${withStopAt ? "with" : "without"} stopAt`, async () => {
+    const start = Date.UTC(2026, 0, 1);
+    const clock = useClock(start);
+    const runs: number[] = [];
+    const predictions: unknown[] = [];
+    const job = new Cron("* * * * * *", {
+      utcOffset: 0,
+      interval: 1,
+      stopAt: withStopAt ? new Date(start + 2500) : undefined,
+    });
+    const predict = () => {
+      const iterator = job.enumerate();
+      return [job.nextRun(), job.nextRuns(2), job.msToNext(), [
+        iterator.next().value,
+        iterator.next().value,
+      ]];
+    };
+    try {
+      job.schedule(() => {
+        runs.push(clock.now - start);
+        if (runs.length !== 1) return;
+        predictions.push(predict());
+        clock.now += 5;
+        predictions.push(predict());
+      });
+      clock.fire(995);
+      predictions.push(predict());
+      if (clock.timer()) clock.fire(1);
+      await settle();
+
+      assertEquals(runs, [1995, 2001]);
+      const next = new Date(start + 2000);
+      const following = withStopAt ? [next] : [next, new Date(start + 3000)];
+      const enumerated = [next, following[1]];
+      assertEquals(predictions, [5, 0, 0].map((wait) => [next, following, wait, enumerated]));
+    } finally {
+      job.stop();
+      clock.restore();
+    }
+  });
+}
+
 test("isRunning() stays true when the next startAt slot is armed after a late run", async () => {
   const startAt = Date.UTC(2026, 0, 1, 0, 0, 5);
   const clock = useClock(startAt - SECOND);
