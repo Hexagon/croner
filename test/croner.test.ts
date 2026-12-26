@@ -416,9 +416,16 @@ test("maxRuns should be inherited from scheduler to job", function () {
   job.stop();
 });
 
+// On January 1st itself, the next one can still be today
+function nextJanuaryFirst(from: Date, hours: number, minutes: number, seconds: number): Date {
+  const target = new Date(from.getFullYear(), 0, 1, hours, minutes, seconds);
+  if (target <= from) target.setFullYear(target.getFullYear() + 1);
+  return target;
+}
+
 test("Test milliseconds to 01:01:01 XXXX-01-01 (most often next year), 1000s steps", function () {
   let prevRun = new Date(new Date().setMilliseconds(0)),
-    target = new Date(new Date((prevRun.getFullYear() + 1) + "-01-01 01:01:01").getTime()),
+    target = nextJanuaryFirst(prevRun, 1, 1, 1),
     scheduler = new Cron("1 1 1 1 1 *"),
     left,
     diff;
@@ -438,7 +445,7 @@ test("Test milliseconds to 01:01:01 XXXX-01-01 (most often next year), 1000s ste
 
 test("Test milliseconds to 23:59:59 XXXX-01-01 (most often next year), 1000s steps", function () {
   let prevRun = new Date(new Date().setMilliseconds(0)),
-    target = new Date(new Date((prevRun.getFullYear() + 1) + "-01-01 23:59:59").getTime()),
+    target = nextJanuaryFirst(prevRun, 23, 59, 59),
     scheduler = new Cron("59 59 23 1 1 *"),
     left,
     diff;

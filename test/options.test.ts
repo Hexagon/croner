@@ -106,13 +106,15 @@ test("startAt and stopAt with a day past the end of its month should throw", fun
 
 test("0 0 0 * * * with startdate yesterday should return tomorrow, at 12:00:00", function () {
   let dayBefore = new Date(new Date().getTime() - 24 * 60 * 60 * 1000), // Subtract one day
-    nextDay = new Date(new Date().getTime() + 24 * 60 * 60 * 1000), // Add two days
+    nextDay = new Date(),
     scheduler,
     nextRun;
 
   // Set a fixed hour later than startAt, to be sure that the days doesn't overlap
   dayBefore = new Date(dayBefore.setHours(0));
-  nextDay = new Date(nextDay.setHours(0));
+
+  // Add one calendar day, which is not 24 hours when DST changes
+  nextDay.setDate(nextDay.getDate() + 1);
 
   scheduler = new Cron("0 0 0 * * *", { startAt: dayBefore });
   nextRun = scheduler.nextRun();
@@ -294,21 +296,14 @@ test("Valid interval starting in the past should give correct start date", funct
   yesterday.setDate(now.getDate() - 1);
   yesterday.setHours(19, 31, 2, 0);
 
-  const sixDaysFromNow = new Date(now);
-  sixDaysFromNow.setDate(now.getDate() + 6);
-  sixDaysFromNow.setHours(19, 31, 2, 0);
-
+  const interval = 60 * 60 * 24 * 7;
   const nextRun = new Cron("* * * * * *", {
-    interval: 60 * 60 * 24 * 7,
+    interval,
     startAt: yesterday.toISOString(),
   }).nextRun();
 
-  assertEquals(nextRun?.getFullYear(), sixDaysFromNow.getFullYear());
-  assertEquals(nextRun?.getMonth(), sixDaysFromNow.getMonth());
-  assertEquals(nextRun?.getDate(), sixDaysFromNow.getDate());
-  assertEquals(nextRun?.getHours(), sixDaysFromNow.getHours());
-  assertEquals(nextRun?.getMinutes(), sixDaysFromNow.getMinutes());
-  assertEquals(nextRun?.getSeconds(), sixDaysFromNow.getSeconds());
+  // The interval is elapsed time, so the local hour differs when DST changes within the week
+  assertEquals(nextRun?.getTime(), yesterday.getTime() + interval * 1000);
 });
 
 test("Valid interval starting in the future should give correct start date", function () {
