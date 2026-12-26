@@ -1267,8 +1267,8 @@ class Cron<T = undefined> {
         }
       }
 
-      // The next run is at least the interval later
-      if (ms + intervalMs >= endMs) break;
+      // The next match is on a whole second, so count from the second containing this run.
+      if (Math.floor(ms / 1000) * 1000 + intervalMs >= endMs) break;
       run = this._findOccurrence(ms, 1, true);
       index++;
     }
