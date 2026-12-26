@@ -904,7 +904,7 @@ class Cron<T = undefined> {
       const passed = this._passedRun?.last === last && this._passedRun.run.getTime() <= nowMs
         ? this._passedRun.run
         : last;
-      previousRun = this._intervalRunsBefore(passed, nowMs + 1, 1)[0];
+      previousRun = this._lastPassedIntervalRun(passed, nowMs);
       this._passedRun = previousRun ? { last, run: previousRun } : undefined;
       // If the clock went back to before the last run there is none, and the next match runs
       hasPreviousRun = !!previousRun;
@@ -950,6 +950,33 @@ class Cron<T = undefined> {
       return null;
     }
     return nextRun;
+  }
+
+  /** Find the last run at or before now, without a startAt grid. */
+  private _lastPassedIntervalRun(first: CronDate<T>, nowMs: number): CronDate<T> | undefined {
+    const firstMs = first.getTime();
+    const intervalMs = this.options.interval! * 1000;
+    const windows = 32;
+    // Scan recent interval-sized windows backwards, only when the walk could be long.
+    // An anchor must be the first match in its window: any earlier one is too close.
+    // The interval walk can end at the supported year boundaries, even if a raw match exists.
+    if (first.year >= 1 && nowMs - firstMs >= windows * intervalMs) {
+      for (let i = 0; i < windows; i++) {
+        const end = nowMs - i * intervalMs;
+        const match = this._findOccurrence(end - intervalMs, 1);
+        if (!match || match.year > 9999) continue;
+        const ms = match.getTime();
+        if (ms > end || ms - intervalMs < firstMs) continue;
+
+        // No earlier run can block this match if even the last actual run is old
+        // enough and there are no pattern matches in the preceding open interval.
+        if (this._findOccurrence(ms - intervalMs, 1)?.getTime() === ms) {
+          first = match;
+          break;
+        }
+      }
+    }
+    return this._intervalRunsBefore(first, nowMs + 1, 1)[0];
   }
 
   /**
