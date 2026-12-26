@@ -738,6 +738,29 @@ test("a resumed job runs after a long pause when the walk is too long, with an i
   }
 });
 
+test("an unpaused job keeps its next run with an interval over 31 days", async () => {
+  const first = Date.parse("2026-01-01T00:00:00Z");
+  const second = Date.parse("2026-03-01T00:00:00Z");
+  const clock = useClock(first - 1000);
+  const runs: number[] = [];
+  const job = new Cron("0 0 1 * *", { timezone: "UTC", interval: 45 * 86400 }, () => {
+    runs.push(Date.now());
+  });
+  try {
+    // Deliver one wakeup per UTC day instead of following every capped timer.
+    for (let now = first; now <= second; now += 86_400_000) {
+      clock.setNow(now);
+      clock.timeouts.at(-1)!.callback();
+      if (now < second) assertEquals(job.nextRun(), new Date(second));
+      if (runs.at(-1) === now) await Promise.resolve();
+    }
+    assertEquals(runs, [first, second]);
+  } finally {
+    job.stop();
+    clock.restore();
+  }
+});
+
 test("nextRun() with a sparse pattern and a short interval does not scan the recent windows", async () => {
   const firstMs = Date.parse("2026-06-10T12:00:00Z");
   const clock = useClock(firstMs);
