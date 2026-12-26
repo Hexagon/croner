@@ -167,7 +167,7 @@ class Cron<T = undefined> {
    */
   private _manualRun: CronDate<T> | undefined;
   /**
-   * The last time that has passed counted from the last run, see _next
+   * The last time skipped by a timer or found in the interval lookback, see _next
    */
   private _passedRun: { last: CronDate<T>; run: CronDate<T> } | undefined;
   /**
@@ -822,7 +822,8 @@ class Cron<T = undefined> {
     }
 
     const now = new Date(),
-      shouldRun = !this._states.paused && now.getTime() >= target.getTime(),
+      isDue = now.getTime() >= target.getTime(),
+      shouldRun = isDue && !this._states.paused,
       isBlocked = this._states.running > 0 && this.options.protect;
 
     if (shouldRun && !isBlocked) {
@@ -833,7 +834,16 @@ class Cron<T = undefined> {
       // We do not await this
       this._manualRun = undefined;
       this._trigger(now);
-    } else {
+    } else if (isDue) {
+      // Count the skipped target itself. A late previous start can place this target just
+      // outside the lookback even though the timer has already reached it.
+      const last = this._states.currentRun;
+      if (
+        this.options.interval && !this._startAt && !this._states.once && last &&
+        target.getTime() > last.getTime()
+      ) {
+        this._passedRun = { last, run: new CronDate<T>(target, this.getTz()) };
+      }
       // If this trigger were blocked, and protect is a function, trigger protect (without awaiting it, even if it's an synchronous function)
       if (shouldRun && isBlocked && isFunction(this.options.protect)) {
         setTimeout(() => (this.options.protect as Function)(this), 0);
@@ -1267,8 +1277,8 @@ class Cron<T = undefined> {
         }
       }
 
-      // The next match is on a whole second, so count from the second containing this run.
-      if (Math.floor(ms / 1000) * 1000 + intervalMs >= endMs) break;
+      // The next run is at least the interval later
+      if (ms + intervalMs >= endMs) break;
       run = this._findOccurrence(ms, 1, true);
       index++;
     }
