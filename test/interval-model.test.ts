@@ -133,6 +133,49 @@ for (const skipWith of ["pause", "protect"]) {
   });
 }
 
+for (const skipWith of ["pause", "protect"]) {
+  test(`an interval remembers a run skipped by ${skipWith} after a clock correction`, async () => {
+    for (const jump of [10_000, 200_000]) {
+      const start = Date.UTC(2026, 0, 1);
+      const clock = useClock(start);
+      const runs: number[] = [];
+      let finish!: () => void;
+      const busy = new Promise<void>((resolve) => finish = resolve);
+      const job = new Cron("* * * * * *", {
+        interval: 5,
+        utcOffset: 0,
+        protect: skipWith === "protect",
+      });
+      try {
+        job.schedule(() => {
+          runs.push(clock.now - start);
+          if (skipWith === "protect" && runs.length === 1) return busy;
+        });
+        clock.fire(5); // First run starts at 00:00:01.005.
+        if (skipWith === "pause") job.pause();
+        clock.fire(); // Skip 00:00:06; the next target is 00:00:11.
+        if (skipWith === "pause") job.resume();
+        finish();
+        await settle();
+
+        clock.back(-jump);
+        assertEquals(job.nextRun(), new Date(start + 11_000 + jump));
+        clock.now += 4999;
+        clock.back(jump + 4999); // Correct the wall clock to 00:00:06, not before the skipped run.
+        clock.fire(); // The previously armed timer wakes at 00:00:06.001, before its target.
+        const next = job.nextRun();
+        clock.fire();
+
+        assertEquals({ next, runs }, { next: new Date(start + 11_000), runs: [1005, 11_000] });
+      } finally {
+        finish();
+        job.stop();
+        clock.restore();
+      }
+    }
+  });
+}
+
 for (const withStopAt of [false, true]) {
   test(`a time due during the callback still runs ${withStopAt ? "with" : "without"} stopAt`, async () => {
     const start = Date.UTC(2026, 0, 1);
