@@ -97,6 +97,11 @@ const PART_INDEX_RANGES: Record<CronPatternPart, [number, number]> = {
 };
 
 /**
+ * The year array of every pattern with a wildcard year (index 0 unused). Frozen, as it is shared.
+ */
+const ALL_YEARS = Object.freeze(Array(10000).fill(1)) as number[];
+
+/**
  * Create a CronPattern instance from pattern string ('* * * * * *')
  * @constructor
  * @param {string} pattern - Input pattern
@@ -324,9 +329,9 @@ class CronPattern {
     inField(5, () => this.partToArray("dayOfWeek", parts[5], dayOfWeekOffset, ANY_OCCURRENCE));
 
     // OCPS 1.2: Parse year field (no offset needed as years are absolute)
-    // A wildcard fills the array directly, instead of zero filling it first
+    // A wildcard uses one array for all patterns, as 10000 entries per job add up
     if (parts[6] === "*") {
-      this.year = Array(10000).fill(1);
+      this.year = ALL_YEARS;
     } else {
       this.year = Array(10000).fill(0);
       inField(6, () => this.partToArray("year", parts[6], 0, 1));
