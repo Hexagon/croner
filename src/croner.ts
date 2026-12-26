@@ -42,7 +42,7 @@ import {
   CronOptionsHandler,
   type ProtectCallbackFn,
 } from "./options.ts";
-import { isFunction, unrefTimer } from "./utils.ts";
+import { isFunction, refTimer, unrefTimer } from "./utils.ts";
 import { utcTime } from "./helpers/calendar.ts";
 import { type CronDescribeLanguage, describePattern, english, swedish } from "./describe.ts";
 import {
@@ -660,6 +660,11 @@ class Cron<T = undefined> {
   public pause(): boolean {
     this._states.paused = true;
 
+    // A paused job does not keep the process alive
+    if (this._states.currentTimeout !== undefined) {
+      unrefTimer(this._states.currentTimeout);
+    }
+
     return !this._states.kill;
   }
 
@@ -670,6 +675,10 @@ class Cron<T = undefined> {
    */
   public resume(): boolean {
     this._states.paused = false;
+
+    if (this._states.currentTimeout !== undefined && !this.options.unref) {
+      refTimer(this._states.currentTimeout);
+    }
 
     return !this._states.kill;
   }
@@ -730,7 +739,8 @@ class Cron<T = undefined> {
     this._states.currentTimeout = setTimeout(() => this._checkTrigger(next), waitMs);
 
     // If unref option is set - unref the current timeout, which allows the process to exit even if there is a pending schedule
-    if (this._states.currentTimeout && this.options.unref) {
+    // The timer of a paused job is unreferenced too, until the job is resumed
+    if (this._states.currentTimeout && (this.options.unref || this._states.paused)) {
       unrefTimer(this._states.currentTimeout);
     }
 
