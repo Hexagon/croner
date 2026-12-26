@@ -17,19 +17,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - With `interval` and no `startAt`, a skipped run could fire after the clock stepped back if
   `nextRun()` was called while the clock was ahead.
-- With `interval` and no `startAt`, `nextRun()` can skip replaying missed runs after a clock jump
-  when a recent gap between matches determines the next run (#591).
-- With `interval`, finding the runs after a long time, as `nextRun()` does after a clock jump and
-  `previousRuns()` does with `startAt`, also skips ahead when every minute, or every minute and
-  hour, matches. Patterns that match often no longer walk every run of the day (#591, #564).
-- With `interval` and no `startAt`, a late start could let a run skipped by `pause()` or `protect`
-  fire as soon as the job resumed or was no longer busy.
-- A paused job no longer keeps the process alive. Its timer is unreferenced until the job is
-  resumed, so a process whose only pending work is paused jobs now exits.
-- With `startAt` and `interval`, `isRunning()` could return false after a late run even though the
-  next run was scheduled.
-- A one-off job with both `startAt` and `interval` could fire immediately even when it was more than
-  a second overdue and `allowPast` was false.
+- With `interval` and no `startAt`, `nextRun()` can skip replaying missed runs after a clock
+  jump when a recent gap between matches determines the next run (#591).
+- With `interval`, finding the runs after a long time, as `nextRun()` does after a clock jump
+  and `previousRuns()` does with `startAt`, also skips ahead when every minute, or every minute
+  and hour, matches. Patterns that match often no longer walk every run of the day (#591, #564).
+- With `interval` and no `startAt`, a late start could let a run skipped by `pause()` or
+  `protect` fire as soon as the job resumed or was no longer busy.
+- With `startAt` and `interval`, `isRunning()` could return false after a late run even though
+  the next run was scheduled.
+- A one-off job with both `startAt` and `interval` could fire immediately even when it was more
+  than a second overdue and `allowPast` was false.
 - With `interval` and no `startAt`, `previousRuns()` could skip runs just before `stopAt` when the
   reference was later. The interval is now counted from the supplied reference.
 - ISO strings without an offset that include surrounding whitespace (such as
