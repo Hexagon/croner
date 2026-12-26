@@ -28,4 +28,23 @@ function unrefTimer(timer: NodeJS.Timeout | number) {
   }
 }
 
-export { isFunction, unrefTimer };
+/**
+ * Helper function to ref a timer again in both Deno and Node.js, after unrefTimer.
+ *
+ * @param timer The timer to ref.
+ * @private
+ */
+//@ts-ignore Cross Runtime
+function refTimer(timer: NodeJS.Timeout | number) {
+  //@ts-ignore Cross Runtime
+  if (typeof Deno !== "undefined" && typeof Deno.refTimer !== "undefined") {
+    //@ts-ignore Cross Runtime
+    Deno.refTimer(timer as number);
+    //@ts-ignore Cross Runtime
+  } else if (timer && typeof (timer as NodeJS.Timeout).ref !== "undefined") {
+    //@ts-ignore Cross Runtime
+    (timer as NodeJS.Timeout).ref();
+  }
+}
+
+export { isFunction, refTimer, unrefTimer };
