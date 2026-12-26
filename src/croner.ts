@@ -904,7 +904,7 @@ class Cron<T = undefined> {
       const passed = this._passedRun?.last === last && this._passedRun.run.getTime() <= nowMs
         ? this._passedRun.run
         : last;
-      previousRun = this._intervalRunsBefore(passed, nowMs + 1, 1)[0];
+      previousRun = this._lastPassedIntervalRun(passed, nowMs);
       this._passedRun = previousRun ? { last, run: previousRun } : undefined;
       // If the clock went back to before the last run there is none, and the next match runs
       hasPreviousRun = !!previousRun;
@@ -950,6 +950,35 @@ class Cron<T = undefined> {
       return null;
     }
     return nextRun;
+  }
+
+  /** Find the last run at or before now, without a startAt grid. */
+  private _lastPassedIntervalRun(first: CronDate<T>, nowMs: number): CronDate<T> | undefined {
+    const firstMs = first.getTime();
+    const interval = this.options.interval!;
+    const intervalMs = interval * 1000;
+    // Only look for a shortcut on a long jump and a pattern that matches every day. Leave
+    // shifted dates and the edges of the supported years to the regular walk.
+    if (
+      nowMs - firstMs >= Math.max(MS_PER_HOUR, intervalMs) && interval > 0 &&
+      Number.isInteger(interval) &&
+      first.year > 1 && !this.options.dayOffset && this._repeatDays() === 1
+    ) {
+      const recent = this._findOccurrence(nowMs - intervalMs, 1);
+      if (recent && recent.year < 9999) {
+        const ms = recent.getTime();
+        const before = ms - intervalMs;
+        // With no match in (before, ms), no earlier run can prevent ms from running. It is
+        // also too close to now for another run to fit after it. Require a stable wall clock
+        // around the gap, so a skipped or repeated local time cannot change this reasoning.
+        if (
+          firstMs <= before && ms <= nowMs && this._findOccurrence(before, 1)?.getTime() === ms &&
+          nextOffsetChange(before - CYCLE_MARGIN_MS, ms + CYCLE_MARGIN_MS, this.getTz()) ===
+            undefined
+        ) return recent;
+      }
+    }
+    return this._intervalRunsBefore(first, nowMs + 1, 1)[0];
   }
 
   /**

@@ -316,6 +316,33 @@ test("a non-protected job uses consistent timer and target after a backward cloc
   }
 });
 
+test("nextRun() skips the interval walk after a clock jump when a gap fixes the next run", () => {
+  const start = Date.UTC(2026, 0, 1);
+  const clock = useClock(start);
+  const job = new Cron("*/2 * * * * *", { interval: 2, timezone: "Europe/Stockholm" });
+  try {
+    job.schedule(() => {});
+    clock.setNow(start + 2000);
+    clock.timeouts[0].callback();
+    job.pause();
+
+    const internal = job as unknown as { _findOccurrence: (...args: unknown[]) => unknown };
+    const find = internal._findOccurrence.bind(job);
+    let searches = 0;
+    internal._findOccurrence = (...args: unknown[]) => {
+      searches++;
+      return find(...args);
+    };
+
+    clock.setNow(start + 86_402_000);
+    assertEquals(job.nextRun(), new Date(start + 86_404_000));
+    assertEquals(searches <= 3, true, `${searches} searches`);
+  } finally {
+    job.stop();
+    clock.restore();
+  }
+});
+
 for (
   const { pattern, interval, skipped, expected } of [
     { pattern: "0 * * * * *", interval: 0, skipped: 120, expected: [60, 180] },
