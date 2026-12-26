@@ -1235,6 +1235,34 @@ test("isBusy() stays true until all overlapping runs have finished", async funct
   assertEquals([busyWhileFirstRuns, job.isBusy()], [true, false]);
 });
 
+for (const allowPast of [false, true]) {
+  test(
+    `A one-off job blocked by protect checks again once a second (allowPast: ${allowPast})`,
+    async () => {
+      let blocked = 0;
+      let runs = 0;
+      const job = new Cron(new Date(Date.now() + 200), {
+        allowPast,
+        protect: () => {
+          blocked++;
+        },
+      }, async () => {
+        runs++;
+        await sleep(900);
+      });
+      job.trigger();
+      await sleep(700);
+      assertEquals(blocked, 1);
+      assertEquals(runs, 1);
+      // The manual run has ended, so the job runs at its next check
+      await sleep(1000);
+      assertEquals(blocked, 1);
+      assertEquals(runs, 2);
+      job.stop();
+    },
+  );
+}
+
 test(
   "Overrun protection still blocks a scheduled run after a shorter overlapping run ends",
   async function () {
