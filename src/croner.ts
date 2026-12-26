@@ -1248,6 +1248,10 @@ class Cron<T = undefined> {
    * week as an earlier one, with the same UTC offset, the runs between them repeat for as long
    * as the offset does not change. The interval is elapsed time, and the pattern is matched
    * against the wall clock, so the cycles are only skipped where those two move together.
+   *
+   * Within an hour or a day, the matches also repeat every minute or hour when every minute, or
+   * every minute and hour, matches (see _repeatTime). Shorter cycles are skipped there too, up to
+   * the end of that hour or day, so that patterns that match often do not walk a day of runs.
    */
   private _intervalRunsBefore(
     first: CronDate<T> | null,
@@ -1263,6 +1267,11 @@ class Cron<T = undefined> {
     let seen: Map<number, { ms: number; index: number }> | undefined = periodMs
       ? new Map()
       : undefined;
+    // The runs since the last skip in the current hour or day, by UTC offset and time in the
+    // shorter period
+    const repeat = skip ? this._repeatTime() : undefined;
+    const near = new Map<number, { ms: number; index: number }>();
+    let segment = NaN;
     // While the offset changes, look for a cycle from here on
     let resumeMs = -Infinity;
     let skipped = false;
@@ -1304,6 +1313,48 @@ class Cron<T = undefined> {
         }
       }
 
+      if (repeat) {
+        const localMs = utcTime(run.year, run.month, run.day, run.hour, run.minute, run.second);
+        const offsetMs = localMs - ms;
+        const current = Math.floor(localMs / repeat.segmentMs);
+        if (current !== segment) {
+          near.clear();
+          segment = current;
+        }
+        const key = offsetMs / 1000 * 1e9 +
+          ((localMs % repeat.periodMs) + repeat.periodMs) % repeat.periodMs;
+        const earlier = near.get(key);
+        if (!earlier) {
+          if (near.size < MAX_CYCLE_RUNS) near.set(key, { ms, index });
+        } else {
+          const cycleMs = ms - earlier.ms;
+          // Keep enough cycles ahead of endMs to find the last n runs in, the run skipped to in
+          // the same hour or day, and the offset the same from before the cycle to a cycle after
+          // that run. Each search for a run then stays within one cycle of the run it starts from
+          let limitMs = Math.min(
+            endMs - (Math.ceil(n / (index - earlier.index)) + 1) * cycleMs,
+            (current + 1) * repeat.segmentMs - offsetMs - 1000,
+          );
+          const changeMs = nextOffsetChange(
+            earlier.ms - MS_PER_HOUR,
+            limitMs + cycleMs + MS_PER_HOUR,
+            tz,
+          );
+          // The change is found to within an hour
+          if (changeMs !== undefined) {
+            limitMs = Math.min(limitMs, changeMs - 2 * MS_PER_HOUR - cycleMs);
+          }
+          const cycles = Math.floor((limitMs - ms) / cycleMs);
+          near.clear();
+          if (cycles > 0) {
+            run = new CronDate<T>(new Date(ms + cycles * cycleMs), tz);
+            runs.length = 0;
+            skipped = true;
+            continue;
+          }
+        }
+      }
+
       // The next run is at least the interval later
       if (ms + intervalMs >= endMs) break;
       run = this._findOccurrence(ms, 1, true);
@@ -1312,6 +1363,22 @@ class Cron<T = undefined> {
     // Too few runs were left after a skip, as when the offset changed shortly before endMs
     if (skipped && runs.length < n) return this._intervalRunsBefore(first, endMs, n, false);
     return runs;
+  }
+
+  /**
+   * The matches of the pattern within an hour or a day: they repeat every minute (periodMs) within
+   * each hour or day (segmentMs) if every minute matches, or every hour within each day if every
+   * hour does. Undefined otherwise. The wall clock times, not the instants.
+   */
+  private _repeatTime(): { periodMs: number; segmentMs: number } | undefined {
+    const pattern = this._states.pattern;
+    const all = (field: number[]) => field.every((value) => value === 1);
+    const hours = all(pattern.hour);
+    if (all(pattern.minute)) {
+      return { periodMs: 60_000, segmentMs: hours ? MS_PER_DAY : MS_PER_HOUR };
+    }
+    if (hours) return { periodMs: MS_PER_HOUR, segmentMs: MS_PER_DAY };
+    return undefined;
   }
 
   /**

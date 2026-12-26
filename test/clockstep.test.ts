@@ -380,6 +380,72 @@ for (
   });
 }
 
+for (
+  const { pattern, interval, timezone, first, days, next, maxSearches } of [
+    {
+      pattern: "*/2 * * * * *",
+      interval: 3,
+      timezone: "UTC",
+      first: "2026-01-01T00:00:00Z",
+      days: 1,
+      next: "2026-01-02T00:00:04Z",
+      maxSearches: 200,
+    },
+    {
+      pattern: "* * * * 1-11 *",
+      interval: 2,
+      timezone: "Europe/Stockholm",
+      first: "2026-01-01T00:00:00Z",
+      days: 10,
+      next: "2026-01-11T00:00:02Z",
+      maxSearches: 1000,
+    },
+    {
+      pattern: "* * 9-17 * * *",
+      interval: 2,
+      timezone: "Europe/Stockholm",
+      first: "2026-01-01T09:00:00Z",
+      days: 1,
+      next: "2026-01-02T09:00:02Z",
+      maxSearches: 1000,
+    },
+    {
+      pattern: "* * * * * *",
+      interval: 7,
+      timezone: "Europe/Stockholm",
+      first: "2026-03-28T12:00:00Z",
+      days: 3,
+      next: "2026-03-31T12:00:03Z",
+      maxSearches: 3000,
+    },
+  ]
+) {
+  test(`nextRun() skips repeating minutes or hours after a clock jump with ${pattern}, interval ${interval}`, async () => {
+    const firstMs = Date.parse(first);
+    const clock = useClock(firstMs);
+    const job = new Cron(pattern, { interval, timezone });
+    try {
+      await job.trigger();
+      job.pause();
+
+      const internal = job as unknown as { _findOccurrence: (...args: unknown[]) => unknown };
+      const find = internal._findOccurrence.bind(job);
+      let searches = 0;
+      internal._findOccurrence = (...args: unknown[]) => {
+        searches++;
+        return find(...args);
+      };
+
+      clock.setNow(firstMs + days * 86_400_000 + 1);
+      assertEquals(job.nextRun(), new Date(next));
+      assertEquals(searches <= maxSearches, true, `${searches} searches`);
+    } finally {
+      job.stop();
+      clock.restore();
+    }
+  });
+}
+
 test("an interval cannot anchor after a clock jump from before year 1", async () => {
   const clock = useClock(Date.parse("0000-12-31T23:00:00Z"));
   const job = new Cron("*/2 * * * * *", { interval: 2, timezone: "UTC" });
