@@ -55,12 +55,12 @@ More [examples](https://croner.56k.guru/usage/examples/)...
 
 ## Installation
 
-Full documentation on installation and usage is found at <https://croner.56k.guru>
+```bash
+npm install croner      # or: pnpm add croner, yarn add croner, bun add croner
+deno add jsr:@hexagon/croner
+```
 
-> **Note**
-> If you are migrating from a different library such as `cron` or `node-cron`, or upgrading from a older version of croner, see the [migration section](https://croner.56k.guru/migration/) of the manual.
-
-Install croner using your favorite package manager or CDN, then include it in you project: 
+See [Installation](https://croner.56k.guru/installation/) on croner.56k.guru for more ways to install, and the [migration guide](https://croner.56k.guru/migration/) if you are coming from `cron`, `node-cron` or an older version of Croner.
 
 Using Node.js or Bun
 
@@ -86,6 +86,8 @@ In a webpage using the UMD-module
 
 ## Documentation
 
+The full documentation is at [croner.56k.guru](https://croner.56k.guru): [basic usage](https://croner.56k.guru/usage/basics/), [options](https://croner.56k.guru/usage/configuration/), [pattern syntax](https://croner.56k.guru/usage/pattern/) and [examples](https://croner.56k.guru/usage/examples/). The site follows the latest stable release. This README is the reference for the code on this branch.
+
 ### Signature
 
 Cron takes three arguments
@@ -105,7 +107,7 @@ const job = new Cron("* * * * * *", { maxRuns: 1 });
 job.schedule((job, /* optional */ context) => {});
 ```
 
-The job will be sceduled to run at next matching time unless you supply option `{ paused: true }`. The `new Cron(...)` constructor will return a Cron instance, later called `job`, which have a couple of methods and properties listed below.
+The job is scheduled to run at the next matching time unless you pass the option `{ paused: true }`. `new Cron(...)` returns a Cron instance, called `job` below, with the methods and properties listed below.
 
 #### Status
 
@@ -145,7 +147,7 @@ job.stop();		// Stop the job completely. It is not possible to resume after this
 #### Properties
 
 ```javascript
-job.name 			// Optional job name, populated if a name were passed to options
+job.name 			// Optional job name, populated if a name was passed in the options
 ```
 
 #### Validation
@@ -185,8 +187,8 @@ When the error is about one field, `field` names it (`second`, `minute`, `hour`,
 | sloppyRanges | false          | boolean        | If true, allows non-standard stepping formats for backward compatibility (e.g. `/10`, `5/5`, `30/30`). When false (default), only `*/step` or `min-max/step` formats are allowed. |
 | fixedTimeRule | "single-value" | string       | Which jobs are fixed-time jobs in DST handling. `"single-value"` (default, as croner-rust): a single value in each of seconds, minutes and hours. `"no-wildcard"` (closer to Vixie cron): no wildcard or step in seconds, minutes and hours, so lists and ranges such as `30 2,14 * * *` count too. See [Pattern](#pattern). |
 
-> **Warning**
-> Unreferencing timers (option `unref`) is only supported by Node.js and Deno. 
+> [!WARNING]
+> Unreferencing timers (option `unref`) is only supported by Node.js and Deno.
 > Browsers have not yet implemented this feature, and it does not make sense to use it in a browser environment.
 
 #### Pattern
@@ -242,13 +244,13 @@ Croner uses [Vixie Cron](https://en.wikipedia.org/wiki/Cron#CRON_expression) bas
 | Day of Week  | Yes      | 0-7 or SUN-MON | * , - / ? L # +            | 0 and 7 = Sunday (standard mode)<br>1-7 = Sunday-Saturday (Quartz mode with `alternativeWeekdays: true`)<br># = nth occurrence (e.g. MON#2)<br>+ = AND logic modifier |
 | Year         | Optional | 1-9999         | * , - /                    | Optional, defaults to *    |
 
-> **Note**
-> Weekday and month names are case-insensitive. Both `MON` and `mon` work.
-> When using `L` in the Day of Week field with a range, it affects all specified weekdays. For example, `5-6#L` means the last Friday and Saturday in the month.
-> The `#` character specifies the "nth" weekday of the month. For example, `5#2` = second Friday, `MON#1` = first Monday.
-> The `W` character operates within the current month and won't cross month boundaries. If the 1st is a Saturday, `1W` matches Monday the 3rd.
-> The `+` modifier (OCPS 1.4) enforces AND logic: `0 12 1 * +MON` only runs when the 1st is also a Monday.
-> **Quartz mode**: Enable `alternativeWeekdays: true` to use Quartz-style weekday numbering (1=Sunday, 2=Monday, ..., 7=Saturday) instead of the standard format (0=Sunday, 1=Monday, ..., 6=Saturday). This is useful for compatibility with Quartz cron expressions. As in Quartz, a day-of-week range that ends before it starts wraps around the week in this mode: `SAT-SUN` (`7-1`) is Saturday and Sunday, `MON-SUN` is every day, `FRI-MON` is Friday to Monday and `FRI-TUE/2` is Friday, Sunday and Tuesday. In standard mode such a numeric range (e.g. `5-1`) throws.
+> [!NOTE]
+> - Weekday and month names are case-insensitive. Both `MON` and `mon` work.
+> - When using `L` in the Day of Week field with a range, it affects all specified weekdays. For example, `5-6#L` means the last Friday and Saturday in the month.
+> - The `#` character specifies the "nth" weekday of the month. For example, `5#2` = second Friday, `MON#1` = first Monday.
+> - The `W` character operates within the current month and won't cross month boundaries. If the 1st is a Saturday, `1W` matches Monday the 3rd.
+> - The `+` modifier (OCPS 1.4) enforces AND logic: `0 12 1 * +MON` only runs when the 1st is also a Monday.
+> - **Quartz mode**: Enable `alternativeWeekdays: true` to use Quartz-style weekday numbering (1=Sunday, 2=Monday, ..., 7=Saturday) instead of the standard format (0=Sunday, 1=Monday, ..., 6=Saturday). This is useful for compatibility with Quartz cron expressions. As in Quartz, a day-of-week range that ends before it starts wraps around the week in this mode: `SAT-SUN` (`7-1`) is Saturday and Sunday, `MON-SUN` is every day, `FRI-MON` is Friday to Monday and `FRI-TUE/2` is Friday, Sunday and Tuesday. In standard mode such a numeric range (e.g. `5-1`) throws.
 
 **Predefined schedule nicknames** are supported:
 
@@ -261,69 +263,11 @@ Croner uses [Vixie Cron](https://en.wikipedia.org/wiki/Cron#CRON_expression) bas
 | \@hourly | Run once an hour, i.e. "0 * * * *". |
 | \@reboot | Recognized but not supported. Throws an error as Croner cannot detect system reboot events. |
 
-## Why another JavaScript cron implementation
+## Why Croner
 
-Because the existing ones are not good enough. They have serious bugs, use bloated dependencies, do not work in all environments, and/or simply do not work as expected.
+Croner is the most downloaded cron library for JavaScript on npm. It has no dependencies, runs in Node.js, Deno, Bun and browsers, and supports the full pattern syntax (seconds and year fields, `L`, `W`, `#` and `+`), time zones, overrun protection and error handling. Patterns follow the [Open Cron Pattern Specification](https://github.com/open-source-cron/ocps), and the same syntax and behavior is available in [Rust](https://github.com/Hexagon/croner-rust), [Python](https://github.com/Hexagon/croner-py), [.NET](https://github.com/Hexagon/croner-dotnet) and [C++](https://github.com/Hexagon/croner-cpp).
 
-For example, some popular alternatives include large datetime libraries as dependencies, which significantly increases bundle size. Croner has zero dependencies and a much smaller footprint, making it ideal for applications where bundle size matters.
-
-|                           | croner              | cronosjs            | node-cron | cron                      | node-schedule       |
-|---------------------------|:-------------------:|:-------------------:|:---------:|:-------------------------:|:-------------------:|
-| **Platforms**                                                                                                                        |
-| Node.js (CommonJS)                   |          ✓          |          ✓          |     ✓     |           ✓               |          ✓          |
-| Browser (ESMCommonJS)                  |          ✓          |          ✓          |           |                           |                     |
-| Deno (ESM)                     |          ✓          |                     |           |                           |                     |
-| **Features**                                                                                                                        |
-| Over-run protection  |          ✓          |                    |              |                            |                    |
-| Error handling  |          ✓          |                    |              |                            |          ✓          |
-| Typescript typings        |          ✓          |         ✓            |           |            ✓              |                     |
-| Unref timers (optional)    |          ✓          |                     |                     |          ✓          |                     |
-| dom-OR-dow                |          ✓          |          ✓          |     ✓     |           ✓               |          ✓          |
-| dom-AND-dow (optional)    |          ✓          |                     |           |                           |                     |
-| Next run                  |          ✓          |          ✓          |           |           ✓              |           ✓         |
-| Next n runs               |          ✓          |          ✓          |           |           ✓               |                     |
-| Timezone                  |          ✓          |           ✓         |     ✓       |        ✓                   |         ✓            |
-| Minimum interval          |          ✓          |                     |              |                            |                      |
-| Controls (stop/resume)    |          ✓          |           ✓         |     ✓        |        ✓                   |         ✓           |   
-| Range (0-13)   |          ✓          |          ✓          |     ✓        |        ✓                   |         ✓           |
-| Stepping (*/5)   |          ✓          |          ✓          |     ✓        |        ✓                   |         ✓           |
-| Seconds field  |          ✓          |                     |              |                            |                    |
-| Year field  |          ✓          |                     |              |                            |                    |
-| Last day of month (L)  |          ✓          |          ✓          |              |                            |                    |
-| Nth weekday of month (#)     |          ✓          |           ✓          |           |                           |                     |
-| Nearest weekday (W)  |          ✓          |          ✓          |              |                            |                    |
-| AND logic modifier (+)  |          ✓          |                     |              |                            |                    |
-
-<details>
-  <summary>In depth comparison of various libraries</summary>
-  
-|                           | croner              | cronosjs            | node-cron | cron                      | node-schedule       |
-|---------------------------|:-------------------:|:-------------------:|:---------:|:-------------------------:|:-------------------:|
-| **Size**                                                                                                                        |
-| Minified size (KB)        | 22.7                | 14.9            | 20.1      | 93.7 :warning:                      | 107.8 :warning:                |
-| Bundlephobia  minzip (KB) | 6.8                 | 5.1                 | 6.1       |                   28.2 | 31.2 :warning:             |
-| Dependencies              |                   0 |                   0 |         1 |                         1 |                   3 :warning: |
-| **Popularity**                                                                                                                        |
-| Downloads/week [^1]        | 2019K                | 31K                 | 447K      | 1366K                     | 1046K                |
-| **Quality**                                                                                                                        |
-| Issues [^1]                |                   0 |                   2 |   133 :warning: |                 13 |    145 :warning: |
-| Code coverage              |                   99%  | 98%                    | 100%                | 81%                              | 94%                 |
-| **Performance**                                                                                                                        |
-| Ops/s `1 2 3 4 5 6`         | 160 651                    | 55 593                    | N/A :x:          | 6 313 :warning:      | 2 726 :warning:                    |
-| Ops/s `0 0 0 29 2 *`         | 176 714                    | 67 920                    | N/A :x:          | 3 104 :warning:      | 737 :warning:                    |
-| **Tests**                 | **11/11**             | **10/11**            | **0/11** [^4] :question:    |  **7/11** :warning:                  | **9/11**             |
-
-> **Note**
-> *   Table last updated at 2023-10-10
-> *   node-cron has no interface to predict when the function will run, so tests cannot be carried out.
-> *   All tests and benchmarks were carried out using [https://github.com/Hexagon/cron-comparison](https://github.com/Hexagon/cron-comparison)
-
-[^1]: As of 2023-10-10
-[^2]: Requires support for L-modifier
-[^3]: In dom-AND-dow mode, only supported by croner at the moment.
-[^4]: Node-cron has no way of showing next run time.
-
-</details>
+See the [comparison](https://croner.56k.guru/comparison/) with cron, node-cron, node-schedule and cronosjs on croner.56k.guru.
 
 ## Development
 
@@ -331,7 +275,7 @@ For example, some popular alternatives include large datetime libraries as depen
 
 ![Cross Runtime Tests](https://github.com/Hexagon/croner/actions/workflows/test.yml/badge.svg?branch=master)
 
-This branch contains the latest stable code, released on npm's default channel `latest`. You can install the latest stable revision by running the command below.
+This branch contains the latest stable code, released on npm's default channel `latest`. Install it with the command below.
 
 ```
 npm install croner --save
@@ -341,16 +285,16 @@ npm install croner --save
 
 ![Cross Runtime Tests](https://github.com/Hexagon/croner/actions/workflows/test.yml/badge.svg?branch=dev)
 
-This branch contains code currently being tested, and is released at channel `dev` on npm. You can install the latest revision of the development branch by running the command below.
+This branch contains code currently being tested, and is released on the npm channel `dev`. Install it with the command below.
 
 ```
 npm install croner@dev
 ```
 
-> **Warning**
+> [!WARNING]
 > Expect breaking changes if you do not pin to a specific version.
 
-A list of fixes and features currently released in the `dev` branch is available [here](https://github.com/Hexagon/croner/issues?q=is%3Aopen+is%3Aissue+label%3Areleased-in-dev)
+See the [issues labeled `released-in-dev`](https://github.com/Hexagon/croner/issues?q=is%3Aopen+is%3Aissue+label%3Areleased-in-dev) for fixes and features released in `dev` but not yet in a stable version.
 
 ## Contributing & Support
 
