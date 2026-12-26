@@ -997,12 +997,15 @@ class Cron<T = undefined> {
     // with a pattern that matches often, count the interval from now instead, as if a run had
     // started now, as 11.2.1 did. The caller keeps this run, so later calls continue from it and
     // give the same next run.
-    const gapMs = nowMs - first.getTime();
-    const tooLong = !anchored && gapMs > MAX_PASSED_RUN_MS;
-    const runs = tooLong
-      ? null
-      : this._intervalRunsBefore(first, nowMs + 1, 1, true, MAX_PASSED_RUN_STEPS);
-    if (runs) return runs[0];
+    if (!anchored && nowMs - firstMs > MAX_PASSED_RUN_MS) {
+      // A long gap between scheduled runs is not a missed run.
+      if (nowMs - firstMs < intervalMs) return first;
+      const next = this._findOccurrence(firstMs, 1, true);
+      if (!next || next.getTime() > nowMs) return first;
+    } else {
+      const runs = this._intervalRunsBefore(first, nowMs + 1, 1, true, MAX_PASSED_RUN_STEPS);
+      if (runs) return runs[0];
+    }
     return new CronDate<T>(new Date(nowMs), this.getTz());
   }
 
