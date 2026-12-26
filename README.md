@@ -138,7 +138,7 @@ job.describe(); 	// Describes the pattern in words, e.g. "At 12:00, on Monday." 
 
 ```javascript
 job.trigger();		// Force a trigger instantly
-job.pause();		// Pause trigger
+job.pause();		// Pause trigger. A paused job does not keep the process alive.
 job.resume();		// Resume trigger
 job.stop();		// Stop the job completely. It is not possible to resume after this.
 				// Note that this also removes named jobs from the exported `scheduledJobs` array.
