@@ -738,6 +738,39 @@ test("a resumed job runs after a long pause when the walk is too long, with an i
   }
 });
 
+test("a late paused timer preserves an interval reset made by nextRun()", async () => {
+  const first = Date.parse("2026-06-10T12:00:00Z");
+  const now = first + 31 * 86_400_000 + 1000;
+  const interval = 3601;
+  const expected = now + interval * 1000;
+  const clock = useClock(first - 1000);
+  const runs: number[] = [];
+  const job = new Cron("* * * * * *", { interval, timezone: "UTC", maxRuns: 2 }, () => {
+    runs.push(Date.now());
+  });
+  try {
+    clock.setNow(first);
+    clock.timeouts.at(-1)!.callback();
+    await Promise.resolve();
+    job.pause();
+    clock.setNow(now);
+    assertEquals(job.nextRun()?.getTime(), expected);
+
+    // The pending poll still has the target from before the clock jump.
+    clock.timeouts.at(-1)!.callback();
+    assertEquals(runs, [first]);
+    assertEquals(job.nextRun()?.getTime(), expected);
+
+    job.resume();
+    clock.setNow(expected);
+    clock.timeouts.at(-1)!.callback();
+    assertEquals(runs, [first, expected]);
+  } finally {
+    job.stop();
+    clock.restore();
+  }
+});
+
 test("an unpaused job keeps its next run with an interval over 31 days", async () => {
   const first = Date.parse("2026-01-01T00:00:00Z");
   const second = Date.parse("2026-03-01T00:00:00Z");

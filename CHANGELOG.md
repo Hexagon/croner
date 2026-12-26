@@ -58,6 +58,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   second.
 - A paused one-off job that was due at the exact millisecond it was scheduled checked again without
   a delay. It now waits a second between checks, as when it is overdue.
+- With `interval` and no `startAt`, a late timer check during a pause or while `protect` blocked
+  a run could undo an interval reset and make the next run start early.
 
 ### Documentation
 

@@ -167,9 +167,14 @@ class Cron<T = undefined> {
    */
   private _manualRun: CronDate<T> | undefined;
   /**
-   * The last timer skip and the latest lookback result, which can be in the future after a rollback.
+   * The last timer skip, interval reset and lookback result for the current run.
    */
-  private _passedRun: { last: CronDate<T>; skipped?: CronDate<T>; run?: CronDate<T> } | undefined;
+  private _passedRun: {
+    last: CronDate<T>;
+    skipped?: CronDate<T>;
+    reset?: CronDate<T>;
+    run?: CronDate<T>;
+  } | undefined;
   /**
    * The last run before now that _calculatePreviousRun found for startAt and interval
    */
@@ -836,7 +841,9 @@ class Cron<T = undefined> {
         this.options.interval && !this._startAt && !this._states.once && last &&
         target.getTime() > last.getTime()
       ) {
-        this._passedRun = { last, skipped: new CronDate<T>(target, this.getTz()) };
+        // Invalidate the lookback result, but a late timer skip must not erase an interval reset.
+        const reset = this._passedRun?.last === last ? this._passedRun.reset : undefined;
+        this._passedRun = { last, skipped: new CronDate<T>(target, this.getTz()), reset };
       }
       // If this trigger were blocked, and protect is a function, trigger protect (without awaiting it, even if it's an synchronous function)
       if (shouldRun && isBlocked && isFunction(this.options.protect)) {
@@ -901,13 +908,21 @@ class Cron<T = undefined> {
       const last = this._states.currentRun;
       const cached = this._passedRun?.last === last ? this._passedRun : undefined;
       const skipped = cached?.skipped;
+      let reset = cached?.reset;
+      if (reset && reset.getTime() > nowMs) reset = undefined;
       let passed = cached?.run && cached.run.getTime() <= nowMs ? cached.run : last;
+      if (reset && reset.getTime() > passed.getTime()) passed = reset;
       // The clock can go back past the lookback result without going back past a timer skip.
       if (skipped && skipped.getTime() <= nowMs && skipped.getTime() > passed.getTime()) {
         passed = skipped;
       }
       previousRun = this._lastPassedIntervalRun(passed, nowMs);
-      this._passedRun = previousRun || skipped ? { last, skipped, run: previousRun } : undefined;
+      if (previousRun === null) {
+        previousRun = reset = new CronDate<T>(new Date(nowMs), this.getTz());
+      }
+      this._passedRun = previousRun || skipped
+        ? { last, skipped, reset, run: previousRun }
+        : undefined;
       // If the clock went back to before the last run there is none, and the next match runs
       hasPreviousRun = !!previousRun;
     }
@@ -954,8 +969,11 @@ class Cron<T = undefined> {
     return nextRun;
   }
 
-  /** Find the last run at or before now, without a startAt grid. */
-  private _lastPassedIntervalRun(first: CronDate<T>, nowMs: number): CronDate<T> | undefined {
+  /** Find the last run at or before now, or return null when the interval must count from now. */
+  private _lastPassedIntervalRun(
+    first: CronDate<T>,
+    nowMs: number,
+  ): CronDate<T> | null | undefined {
     const firstMs = first.getTime();
     const intervalMs = this.options.interval! * 1000;
     const windows = 32;
@@ -998,7 +1016,7 @@ class Cron<T = undefined> {
       const runs = this._intervalRunsBefore(first, nowMs + 1, 1, true, MAX_PASSED_RUN_STEPS);
       if (runs) return runs[0];
     }
-    return new CronDate<T>(new Date(nowMs), this.getTz());
+    return null;
   }
 
   /**
