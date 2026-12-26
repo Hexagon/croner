@@ -721,9 +721,11 @@ class Cron<T = undefined> {
     // as large positive delays due to 32-bit integer overflow, causing jobs with allowPast:true
     // and a far-past date to never fire. Use a backoff when paused, or while protect blocks a
     // one-off job, to avoid a tight loop.
+    // A one-off run that is due now stays due, so a wait of 0 would check again at once too
     const isBlocked = this._states.running > 0 && this.options.protect;
-    if (waitMs < 0 || (waitMs === 0 && isBlocked)) {
-      waitMs = this._states.paused || isBlocked ? 1000 : 0;
+    const backoff = this._states.paused || isBlocked;
+    if (waitMs < 0 || (waitMs === 0 && backoff)) {
+      waitMs = backoff ? 1000 : 0;
     }
 
     // Start the timer loop

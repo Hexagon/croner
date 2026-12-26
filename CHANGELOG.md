@@ -55,6 +55,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A one-off job with `protect` checked again without a delay while a manual `trigger()` was running
   at its time, and called the `protect` callback hundreds of times a second. It now checks once a
   second.
+- A paused one-off job that was due at the exact millisecond it was scheduled checked again without
+  a delay. It now waits a second between checks, as when it is overdue.
 
 ### Documentation
 

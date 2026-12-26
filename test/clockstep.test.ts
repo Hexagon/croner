@@ -781,3 +781,24 @@ test("nextRun() of a stopped interval job does no lookback", async () => {
     clock.restore();
   }
 });
+
+test("a paused one-off job that is due now waits a second between checks", () => {
+  const nowMs = Date.parse("2026-06-10T12:00:00Z");
+  const clock = useClock(nowMs);
+  let runs = 0;
+  // Due exactly now, so the wait is 0 rather than negative
+  const job = new Cron(new Date(nowMs), { paused: true }, () => {
+    runs++;
+  });
+  try {
+    assertEquals(clock.delays.at(-1), 1000);
+    // Each check while paused waits a second again, also when the clock has not moved
+    clock.timeouts.at(-1)!.callback();
+    assertEquals(clock.delays.at(-1), 1000);
+    assertEquals(runs, 0);
+    assertEquals(clock.timeouts.length, 2);
+  } finally {
+    job.stop();
+    clock.restore();
+  }
+});
