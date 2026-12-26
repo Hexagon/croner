@@ -53,6 +53,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `previousRun()` went back to an earlier run when runs overlapped and the earlier one finished
   last: with runs started at 12:00 and 12:01, it gave 12:01 and then 12:00 once the first run was
   done. It now stays at 12:01.
+- A one-off job with `protect` checked again without a delay while a manual `trigger()` was running
+  at its time, and called the `protect` callback hundreds of times a second. It now checks once a
+  second.
 
 ### Documentation
 
