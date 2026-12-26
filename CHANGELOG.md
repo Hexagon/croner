@@ -24,8 +24,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and hour, matches. Patterns that match often no longer walk every run of the day (#591, #564).
 - With `interval` and no `startAt`, a late start could let a run skipped by `pause()` or
   `protect` fire as soon as the job resumed or was no longer busy.
-- A paused job no longer keeps the process alive. Its timer is unreferenced until the job is
-  resumed, so a process whose only pending work is paused jobs now exits.
 - With `startAt` and `interval`, `isRunning()` could return false after a late run even though
   the next run was scheduled.
 - A one-off job with both `startAt` and `interval` could fire immediately even when it was more
