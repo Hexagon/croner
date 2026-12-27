@@ -1084,9 +1084,11 @@ class Cron<T = undefined> {
   ): CronDate<T> | null {
     // The minimum interval is elapsed time from the previous run, which is the reference. Search
     // from the last second that is too soon, so that a DST change in between neither shortens nor
-    // stretches it. Backward searches always count the interval.
+    // stretches it. Backward searches always count the interval. They start on a whole second,
+    // because the wall clock of a run in a DST gap is before the second that is too soon.
     const interval = this.options.interval ?? 0;
     const applyInterval = interval > 1 && (direction === -1 || hasPreviousRun);
+    if (interval && direction === -1) referenceMs = Math.floor(referenceMs / 1000) * 1000;
     if (applyInterval) referenceMs += (interval - 1) * 1000 * direction;
 
     // Count back from the supplied date before applying the exclusive stopAt bound.
