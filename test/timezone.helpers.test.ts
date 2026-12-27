@@ -246,3 +246,53 @@ test("Finding runs in a named timezone formats about one date per day", () => {
   }
   assert(calls < 200, `Expected fewer than 200 calls, got ${calls}`);
 });
+
+test("Every spelling of a timezone gives the same times, and is kept as given", () => {
+  const names = [
+    ["Europe/Stockholm", "europe/stockholm", "EUROPE/Stockholm"],
+    ["America/New_York", "america/new_york", "US/Eastern", "us/EASTERN"],
+    ["Asia/Kolkata", "Asia/Calcutta", "ASIA/CALCUTTA"],
+  ];
+  for (const [name, ...others] of names) {
+    for (const other of others) {
+      // Every hour of ten days, with the DST change in Stockholm or in New York
+      for (const start of ["2026-03-24T00:30:00Z", "2026-10-27T00:30:00Z"]) {
+        for (let hour = 0; hour < 240; hour++) {
+          const d = new Date(Date.parse(start) + hour * 3600000);
+          assertEquals(toTZ(d, other), { ...toTZ(d, name), tz: other }, d.toISOString());
+        }
+      }
+    }
+  }
+  for (const invalid of ["europe/stockholmm", " Europe/Stockholm", "Europe / Stockholm"]) {
+    // Also when asked again
+    for (let i = 0; i < 2; i++) {
+      assertThrows(() => toTZ(new Date(), invalid), RangeError, `Invalid timezone '${invalid}'`);
+    }
+  }
+});
+
+test("Spellings of a timezone share what is kept, and only so many are kept", () => {
+  const prototype = Intl.DateTimeFormat.prototype;
+  const original = prototype.formatToParts;
+  const used: Intl.DateTimeFormat[] = [];
+  prototype.formatToParts = function (...args: Parameters<typeof original>) {
+    used.push(this);
+    return original.apply(this, args);
+  };
+  const convert = (tz: string, day: number) => toTZ(new Date(Date.UTC(2041, 0, day, 12)), tz);
+  try {
+    // 1024 spellings of one timezone. The bits of n choose which of the last letters are upper case
+    for (let n = 0; n < 1024; n++) {
+      const tz = [..."asia/yekaterinburg"].map((c, i) => n >> (17 - i) & 1 ? c.toUpperCase() : c);
+      for (let day = 1; day <= 10; day++) convert(tz.join(""), day);
+    }
+    // One for each new spelling, and the ten days again after starting over
+    assert(used.length < 1100, `Expected fewer than 1100 conversions, got ${used.length}`);
+    // It did start over, so the first formatter is gone
+    convert("asia/yekaterinburg", 100);
+    assert(used.at(-1) !== used[0], "The first formatter is still kept");
+  } finally {
+    prototype.formatToParts = original;
+  }
+});

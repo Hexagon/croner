@@ -300,19 +300,29 @@ const YEAR_ONE_MS = utcTime(1, 0, 1);
 const DAY_MS = 86400000;
 
 /**
- * Creating an Intl.DateTimeFormat is expensive, so keep one per timezone
- */
-const formatterCache = new Map<string, Intl.DateTimeFormat>();
-
-/**
+ * What is kept of a timezone.
+ *
+ * Creating an Intl.DateTimeFormat is expensive, so keep one per timezone.
+ *
  * Formatting a date is slow too, and finding one run takes about ten conversions. So keep one
  * known UTC offset per timezone and UTC day, and start over after MAX_KNOWN_DAYS days. No timezone
  * changes its offset twice within two days (the shortest time between two changes in the IANA
  * database is almost four days), so between two instants on neighboring days with the same
  * offset, every instant has that offset.
  */
-const knownOffsets = new Map<string, Map<number, { ms: number; offset: number }>>();
+interface KnownZone {
+  formatter: Intl.DateTimeFormat;
+  days: Map<number, { ms: number; offset: number }>;
+}
 const MAX_KNOWN_DAYS = 1000;
+
+/**
+ * The known timezones, by the name Intl gives them and by every name they were asked for with. Intl
+ * accepts any letter case, so there is no end to the names. Start over after about MAX_ZONE_NAMES,
+ * which is more than the IANA database has.
+ */
+const knownZones = new Map<string, KnownZone>();
+const MAX_ZONE_NAMES = 1000;
 
 /** The last instant of a Date, in milliseconds since 1970 */
 const MAX_DATE_MS = 8.64e15;
@@ -342,12 +352,13 @@ export function toTZ(d: Date, tzStr?: string): TimePoint {
   if (!(Math.abs(ms) < MAX_DATE_MS - DAY_MS)) return formatInTZ(d, tzStr);
 
   const day = Math.floor(ms / DAY_MS);
-  const known = knownOffsets.get(tzStr)?.get(day);
+  const days = knownZones.get(tzStr)?.days;
+  const known = days?.get(day);
   if (!known) return formatAndRemember(d, tzStr);
 
   // The offset is known at another instant on this day. Compare with the day on the other side
   const otherDay = known.ms <= ms ? day + 1 : day - 1;
-  let other = knownOffsets.get(tzStr)?.get(otherDay)?.offset;
+  let other = days?.get(otherDay)?.offset;
   if (other === undefined) {
     const start = new Date(otherDay * DAY_MS);
     other = timePointToMs(formatAndRemember(start, tzStr)) - start.getTime();
@@ -372,8 +383,7 @@ export function toTZ(d: Date, tzStr?: string): TimePoint {
  */
 function formatAndRemember(d: Date, tzStr: string): TimePoint {
   const tp = formatInTZ(d, tzStr);
-  let days = knownOffsets.get(tzStr);
-  if (!days) knownOffsets.set(tzStr, days = new Map());
+  const days = knownZones.get(tzStr)!.days;
   if (days.size >= MAX_KNOWN_DAYS) days.clear();
   // A TimePoint holds whole seconds
   const ms = Math.floor(d.getTime() / 1000) * 1000;
@@ -382,29 +392,37 @@ function formatAndRemember(d: Date, tzStr: string): TimePoint {
 }
 
 /**
+ * Keeps a timezone under the name given. Throws if Intl does not know it
+ */
+function addZone(tzStr: string): KnownZone {
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: tzStr,
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+    hour12: false,
+  });
+  if (knownZones.size >= MAX_ZONE_NAMES) knownZones.clear();
+  const name = formatter.resolvedOptions().timeZone;
+  const zone = knownZones.get(name) ?? { formatter, days: new Map() };
+  knownZones.set(name, zone).set(tzStr, zone);
+  return zone;
+}
+
+/**
  * Converts a date object to a TimePoint in the specified timezone with Intl.DateTimeFormat
  */
 function formatInTZ(d: Date, tzStr: string): TimePoint {
   // Use Intl.DateTimeFormat.formatToParts to extract date components in the target timezone
   // This avoids DST-related bugs that occur when parsing date strings in the local timezone
-  let formatter: Intl.DateTimeFormat | undefined = formatterCache.get(tzStr);
   let parts: Intl.DateTimeFormatPart[];
 
   try {
-    if (!formatter) {
-      formatter = new Intl.DateTimeFormat("en-US", {
-        timeZone: tzStr,
-        year: "numeric",
-        month: "numeric",
-        day: "numeric",
-        hour: "numeric",
-        minute: "numeric",
-        second: "numeric",
-        hour12: false,
-      });
-      formatterCache.set(tzStr, formatter);
-    }
-    parts = formatter.formatToParts(d);
+    const zone = knownZones.get(tzStr) ?? addZone(tzStr);
+    parts = zone.formatter.formatToParts(d);
   } catch (e) {
     const errorMessage = e instanceof Error ? e.message : String(e);
     throw new RangeError(

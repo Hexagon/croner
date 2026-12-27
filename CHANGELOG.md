@@ -15,6 +15,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Finding runs in a named `timezone` is about 3 to 10 times faster, with the same results. Each run
   took about ten conversions with `Intl.DateTimeFormat`. The UTC offsets found are now kept, for up
   to 1000 days per timezone, and only days when the offset changes are converted every time.
+- Different spellings of one timezone, such as `europe/stockholm` and `EUROPE/Stockholm`, now share
+  one `Intl.DateTimeFormat`. Before, an app that takes timezones from its users kept one for each.
 
 ### Fixed
 
