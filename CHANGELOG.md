@@ -50,6 +50,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   time instead, as before.
 - With `interval` but no `startAt`, a job stood still when the clock was set back, until the clock
   had passed the last run again. It now runs at the next match.
+- A job without `interval` could skip runs or stand still after the clock was set back while it was
+  paused, blocked by `protect` or just after `trigger()`, as it kept waiting for the run it had
+  planned before the step. It now runs at the next match.
 - `previousRun()` went back to an earlier run when runs overlapped and the earlier one finished
   last: with runs started at 12:00 and 12:01, it gave 12:01 and then 12:00 once the first run was
   done. It now stays at 12:01.
@@ -61,8 +64,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - With a named `timezone`, a one-off job created less than a second after its date could be dropped
   without running. How late it is was counted from the start of the second its date is in, so a date
   at `12:00:00.900` was already too old at `12:00:01.001`. It now counts from the date as given.
-- With `interval` and no `startAt`, a late timer check during a pause or while `protect` blocked
-  a run could undo an interval reset and make the next run start early.
+- With `interval` and no `startAt`, after a clock jump of just over 31 days while paused or blocked
+  by `protect`, the job could run earlier than `nextRun()` had reported.
 
 ### Documentation
 
