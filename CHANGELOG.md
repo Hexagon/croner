@@ -61,6 +61,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - With a named `timezone`, a one-off job created less than a second after its date could be dropped
   without running. How late it is was counted from the start of the second its date is in, so a date
   at `12:00:00.900` was already too old at `12:00:01.001`. It now counts from the date as given.
+- With `interval` and no `startAt`, a late timer check during a pause or while `protect` blocked
+  a run could undo an interval reset and make the next run start early.
 
 ### Documentation
 
