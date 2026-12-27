@@ -15,6 +15,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `maxRuns` is validated: `NaN`, a negative number or a fraction now throws instead of being
+  silently ignored or allowing more runs than the limit. `runsLeft()` also returns `undefined`
+  for an unlimited job created with an options object, as it does without one.
 - With `interval` and no `startAt`, a skipped run could fire after the clock stepped back if
   `nextRun()` was called while the clock was ahead.
 - With `interval` and no `startAt`, `nextRun()` can skip replaying missed runs after a clock

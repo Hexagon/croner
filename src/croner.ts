@@ -382,7 +382,8 @@ class Cron<T = undefined> {
       currentRun: void 0,
       once: void 0,
       currentTimeout: void 0,
-      maxRuns: options ? this.options.maxRuns : void 0,
+      // Unlimited is undefined, as runsLeft() documents, however the job was created
+      maxRuns: this.options.maxRuns === Infinity ? void 0 : this.options.maxRuns,
       paused: this.options.paused,
       // A one-off job gets a placeholder pattern, in "auto" mode to avoid validation issues
       pattern: isDate

@@ -877,3 +877,25 @@ test("Jobs created with the same options object are scheduled the same", functio
   assertEquals(first.nextRun(reference)?.toISOString(), "2026-06-10T12:00:00.500Z");
   assertEquals(second.nextRun(reference)?.toISOString(), "2026-06-10T12:00:00.500Z");
 });
+
+test("maxRuns must be a non-negative integer or Infinity", function () {
+  for (const maxRuns of [NaN, -1, 1.5]) {
+    assertThrows(
+      () => new Cron("* * * * * *", { maxRuns, paused: true }),
+      Error,
+      "CronOptions: maxRuns must be a non-negative integer or Infinity.",
+    );
+    assertEquals(Cron.validate("* * * * *", { maxRuns }).valid, false);
+  }
+  assertEquals(new Cron("* * * * * *", { maxRuns: 0, paused: true }).runsLeft(), 0);
+  assertEquals(new Cron("* * * * * *", { maxRuns: 2, paused: true }).runsLeft(), 2);
+});
+
+test("runsLeft() is undefined for an unlimited job, with or without options", function () {
+  assertEquals(new Cron("* * * * * *").runsLeft(), undefined);
+  assertEquals(new Cron("* * * * * *", { paused: true }).runsLeft(), undefined);
+  assertEquals(
+    new Cron("* * * * * *", { maxRuns: Infinity, paused: true }).runsLeft(),
+    undefined,
+  );
+});

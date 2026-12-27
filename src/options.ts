@@ -235,6 +235,13 @@ function CronOptionsHandler<T = undefined>(options?: CronOptions<T>): CronOption
     options.stopAt = toWholeSecond(new CronDate(options.stopAt, tz));
   }
 
+  if (
+    options.maxRuns !== Infinity &&
+    (!Number.isInteger(options.maxRuns) || options.maxRuns! < 0)
+  ) {
+    throw new Error("CronOptions: maxRuns must be a non-negative integer or Infinity.");
+  }
+
   if (isNaN(options.interval)) {
     throw new Error("CronOptions: Supplied value for interval is not a number");
   } else if (options.interval < 0) {
