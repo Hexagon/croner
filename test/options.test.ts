@@ -155,6 +155,30 @@ test("Negative interval should throw", function () {
   });
 });
 
+test("Invalid maxRuns should throw", function () {
+  assertThrows(
+    () => new Cron("* * * * * *", { maxRuns: NaN }),
+    Error,
+    "CronOptions: Supplied value for maxRuns is not a number",
+  );
+  assertThrows(
+    () => {
+      //@ts-ignore Invalid option is expected
+      new Cron("* * * * * *", { maxRuns: "a" });
+    },
+    Error,
+    "CronOptions: Supplied value for maxRuns is not a number",
+  );
+});
+
+test("Negative maxRuns should throw", function () {
+  assertThrows(
+    () => new Cron("* * * * * *", { maxRuns: -1 }),
+    Error,
+    "CronOptions: Supplied value for maxRuns can not be negative",
+  );
+});
+
 test("Positive string interval should not throw", function () {
   //@ts-ignore Invalid option is expected
   new Cron("* * * * * *", { interval: "102" }).nextRuns(3, "2022-02-17T00:00:00");

@@ -192,7 +192,6 @@ function CronOptionsHandler<T = undefined>(options?: CronOptions<T>): CronOption
   // Apply simple defaults using a helper for readability
   const d = <T>(v: T | undefined, fallback: T): T => v === void 0 ? fallback : v;
   options.paused = d(options.paused, false);
-  options.maxRuns = d(options.maxRuns, Infinity);
   options.catch = d(options.catch, false);
   options.unref = d(options.unref, false);
   options.mode = d(options.mode, "auto");
@@ -201,6 +200,9 @@ function CronOptionsHandler<T = undefined>(options?: CronOptions<T>): CronOption
   options.fixedTimeRule = d(options.fixedTimeRule, "single-value");
   options.allowPast = d(options.allowPast, false);
 
+  options.maxRuns = options.maxRuns === void 0 || options.maxRuns === Infinity
+    ? Infinity
+    : parseInt(String(options.maxRuns), 10);
   options.interval = options.interval === void 0 ? 0 : parseInt(options.interval.toString(), 10);
   options.utcOffset = options.utcOffset === void 0
     ? void 0
@@ -239,6 +241,12 @@ function CronOptionsHandler<T = undefined>(options?: CronOptions<T>): CronOption
     throw new Error("CronOptions: Supplied value for interval is not a number");
   } else if (options.interval < 0) {
     throw new Error("CronOptions: Supplied value for interval can not be negative");
+  }
+
+  if (isNaN(options.maxRuns)) {
+    throw new Error("CronOptions: Supplied value for maxRuns is not a number");
+  } else if (options.maxRuns < 0) {
+    throw new Error("CronOptions: Supplied value for maxRuns can not be negative");
   }
 
   if (options.utcOffset !== void 0) {

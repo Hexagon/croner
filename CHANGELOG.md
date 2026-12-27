@@ -15,6 +15,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A `maxRuns` that is not a number, such as `NaN`, was accepted and made the job run without
+  limit, with `runsLeft()` returning `NaN`. It now throws, as an invalid `interval` does, and
+  a negative `maxRuns` throws too. `Cron.validate()` reports both.
 - With `interval` and no `startAt`, a skipped run could fire after the clock stepped back if
   `nextRun()` was called while the clock was ahead.
 - With `interval` and no `startAt`, `nextRun()` can skip replaying missed runs after a clock

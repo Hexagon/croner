@@ -276,6 +276,18 @@ const invalidCases: InvalidCase[] = [
     errorClass: Error,
     message: "CronOptions: utcOffset out of bounds.",
   },
+  {
+    pattern: "* * * * *",
+    options: { maxRuns: NaN },
+    errorClass: Error,
+    message: "CronOptions: Supplied value for maxRuns is not a number",
+  },
+  {
+    pattern: "* * * * *",
+    options: { maxRuns: -1 },
+    errorClass: Error,
+    message: "CronOptions: Supplied value for maxRuns can not be negative",
+  },
 ];
 
 for (const c of invalidCases) {
