@@ -15,6 +15,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- With `interval` and no `startAt`, `previousRuns()` could return a run moved out of a DST gap that
+  was up to a second too close to a reference with milliseconds.
 - With `interval` and no `startAt`, a skipped run could fire after the clock stepped back if
   `nextRun()` was called while the clock was ahead.
 - With `interval` and no `startAt`, `nextRun()` can skip replaying missed runs after a clock
