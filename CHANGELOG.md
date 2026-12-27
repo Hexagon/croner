@@ -12,6 +12,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A job uses about 3 kB of memory instead of about 83 kB. Each pattern held its own array of
   10000 years. Patterns with a wildcard year, which is all patterns of five or six fields, now
   share one array, which is frozen: `pattern.year` of such a pattern can no longer be written to.
+- Finding runs in a named `timezone` is about 3 to 10 times faster, with the same results. Each run
+  took about ten conversions with `Intl.DateTimeFormat`. The UTC offsets found are now kept, for up
+  to 1000 days per timezone, and only days when the offset changes are converted every time.
+- Different spellings of one timezone, such as `europe/stockholm` and `EUROPE/Stockholm`, now share
+  one `Intl.DateTimeFormat`. Before, an app that takes timezones from its users kept one for each.
 
 ### Fixed
 

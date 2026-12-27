@@ -1,6 +1,7 @@
-import { assertEquals, assertThrows } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
 import { createTimePoint, fromTimezone, fromTZ, fromTZISO, toTZ } from "../src/helpers/timezone.ts";
+import { Cron } from "../src/croner.ts";
 
 // Note: These tests target the timezone helper functions directly, independent of Cron
 
@@ -185,4 +186,113 @@ test("fromTZISO preserves wall-clock time for ISO strings with surrounding white
     fromTZISO("2026-01-15", "Etc/UTC").toISOString(),
   );
   assertThrows(() => fromTZISO(" 2026-04-31 ", "Etc/UTC"));
+});
+
+test("toTZ gives the same time as Intl.DateTimeFormat around offset changes, in any order", () => {
+  const HOUR = 3600000;
+  const cases: [string, string][] = [
+    ["America/New_York", "2026-03-08T07:00:00Z"],
+    ["America/New_York", "2026-11-01T06:00:00Z"],
+    ["Australia/Lord_Howe", "2026-04-04T15:00:00Z"], // 30 minutes
+    ["Africa/Casablanca", "2026-02-15T02:00:00Z"],
+    ["Pacific/Apia", "2011-12-30T10:00:00Z"], // Skips a whole day
+    ["America/Recife", "2000-10-08T03:00:00Z"], // DST that lasted a week
+    ["Asia/Kolkata", "2026-01-01T00:00:00Z"], // No change
+  ];
+  for (const [tz, change] of cases) {
+    const formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz,
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+      hour12: false,
+    });
+    // Ten days around the change, every 20 minutes and a bit, in a shuffled order
+    const count = 720;
+    for (let i = 0; i < count; i++) {
+      const step = (i * 191) % count - count / 2;
+      const d = new Date(Date.parse(change) + step * (HOUR / 3) + (i % 3) * 999);
+      const parts = Object.fromEntries(
+        formatter.formatToParts(d).map((p) => [p.type, Number(p.value)]),
+      );
+      const { y, m, d: day, h, i: minute, s } = toTZ(d, tz);
+      assertEquals(
+        [y, m, day, h, minute, s],
+        [parts.year, parts.month, parts.day, parts.hour % 24, parts.minute, parts.second],
+        `${tz} ${d.toISOString()}`,
+      );
+    }
+  }
+});
+
+test("Finding runs in a named timezone formats about one date per day", () => {
+  const prototype = Intl.DateTimeFormat.prototype;
+  const original = prototype.formatToParts;
+  let calls = 0;
+  prototype.formatToParts = function (...args: Parameters<typeof original>) {
+    calls++;
+    return original.apply(this, args);
+  };
+  try {
+    // 100 days, of which one has a DST change
+    const runs = new Cron("0 */6 * * *", { timezone: "Europe/Stockholm" })
+      .nextRuns(400, "2031-01-01T00:00:00");
+    assertEquals(runs.length, 400);
+  } finally {
+    prototype.formatToParts = original;
+  }
+  assert(calls < 200, `Expected fewer than 200 calls, got ${calls}`);
+});
+
+test("Every spelling of a timezone gives the same times, and is kept as given", () => {
+  const names = [
+    ["Europe/Stockholm", "europe/stockholm", "EUROPE/Stockholm"],
+    ["America/New_York", "america/new_york", "US/Eastern", "us/EASTERN"],
+    ["Asia/Kolkata", "Asia/Calcutta", "ASIA/CALCUTTA"],
+  ];
+  for (const [name, ...others] of names) {
+    for (const other of others) {
+      // Every hour of ten days, with the DST change in Stockholm or in New York
+      for (const start of ["2026-03-24T00:30:00Z", "2026-10-27T00:30:00Z"]) {
+        for (let hour = 0; hour < 240; hour++) {
+          const d = new Date(Date.parse(start) + hour * 3600000);
+          assertEquals(toTZ(d, other), { ...toTZ(d, name), tz: other }, d.toISOString());
+        }
+      }
+    }
+  }
+  for (const invalid of ["europe/stockholmm", " Europe/Stockholm", "Europe / Stockholm"]) {
+    // Also when asked again
+    for (let i = 0; i < 2; i++) {
+      assertThrows(() => toTZ(new Date(), invalid), RangeError, `Invalid timezone '${invalid}'`);
+    }
+  }
+});
+
+test("Spellings of a timezone share what is kept, and only so many are kept", () => {
+  const prototype = Intl.DateTimeFormat.prototype;
+  const original = prototype.formatToParts;
+  const used: Intl.DateTimeFormat[] = [];
+  prototype.formatToParts = function (...args: Parameters<typeof original>) {
+    used.push(this);
+    return original.apply(this, args);
+  };
+  const convert = (tz: string, day: number) => toTZ(new Date(Date.UTC(2041, 0, day, 12)), tz);
+  try {
+    // 1024 spellings of one timezone. The bits of n choose which of the last letters are upper case
+    for (let n = 0; n < 1024; n++) {
+      const tz = [..."asia/yekaterinburg"].map((c, i) => n >> (17 - i) & 1 ? c.toUpperCase() : c);
+      for (let day = 1; day <= 10; day++) convert(tz.join(""), day);
+    }
+    // One for each new spelling, and the ten days again after starting over
+    assert(used.length < 1100, `Expected fewer than 1100 conversions, got ${used.length}`);
+    // It did start over, so the first formatter is gone
+    convert("asia/yekaterinburg", 100);
+    assert(used.at(-1) !== used[0], "The first formatter is still kept");
+  } finally {
+    prototype.formatToParts = original;
+  }
 });
