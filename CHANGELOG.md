@@ -15,6 +15,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `isRunning()` on a one-off job could return false while an overdue timer was still pending.
 - With `interval` and no `startAt`, `previousRuns()` could return a run moved out of a DST gap that
   was up to a second too close to a reference with milliseconds.
 - With `interval` and no `startAt`, a skipped run could fire after the clock stepped back if

@@ -858,3 +858,34 @@ test("a paused one-off job that is due now waits a second between checks", () =>
     clock.restore();
   }
 });
+
+test("isRunning() stays true until an overdue one-off timer fires", () => {
+  const targetMs = Date.parse("2026-06-10T12:00:05Z");
+  const clock = useClock(targetMs - 1000);
+  const runs: number[] = [];
+  let runningInCallback: boolean | undefined;
+  const job = new Cron(new Date(targetMs), { utcOffset: 0 }, () => {
+    runningInCallback = job.isRunning();
+    runs.push(Date.now());
+  });
+  try {
+    assertEquals(job.isRunning(), true);
+    // The clock is more than a second past the target, but the armed timer has not fired yet.
+    clock.setNow(targetMs + 2000);
+    assertEquals(job.nextRun(), null);
+    assertEquals(job.isRunning(), true);
+    job.pause();
+    assertEquals(job.isRunning(), false);
+    job.resume();
+    assertEquals(job.isRunning(), true);
+
+    clock.timeouts.at(-1)!.callback();
+    assertEquals(runs, [targetMs + 2000]);
+    assertEquals(runningInCallback, false);
+    assertEquals(job.isRunning(), false);
+    assertEquals(job.isStopped(), true);
+  } finally {
+    job.stop();
+    clock.restore();
+  }
+});

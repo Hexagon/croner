@@ -570,11 +570,12 @@ class Cron<T = undefined> {
    */
   public isRunning(): boolean {
     if (this._states.paused || this._states.kill || this.fn === void 0) return false;
-    if (this._states.once) return this._nextTarget(this._states.currentRun, new Date()) !== null;
 
-    // A recurring timer can still be pending after its target is no longer in the future.
-    return this._states.currentTimeout !== undefined ||
-      this._nextTarget(undefined, new Date()) !== null;
+    // A pending timer can still fire after its target is no longer in the future.
+    if (this._states.currentTimeout !== undefined) return true;
+
+    const reference = this._states.once ? this._states.currentRun : undefined;
+    return this._nextTarget(reference, new Date()) !== null;
   }
 
   /**
