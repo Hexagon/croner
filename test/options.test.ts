@@ -887,6 +887,12 @@ test("maxRuns must be a non-negative integer or Infinity", function () {
     );
     assertEquals(Cron.validate("* * * * *", { maxRuns }).valid, false);
   }
+  // A numeric string, as plain JavaScript callers may pass from an
+  // environment variable, is still accepted like interval: "5"
+  assertEquals(
+    new Cron("* * * * * *", { maxRuns: "2" as unknown as number, paused: true }).runsLeft(),
+    2,
+  );
   assertEquals(new Cron("* * * * * *", { maxRuns: 0, paused: true }).runsLeft(), 0);
   assertEquals(new Cron("* * * * * *", { maxRuns: 2, paused: true }).runsLeft(), 2);
 });

@@ -201,6 +201,13 @@ function CronOptionsHandler<T = undefined>(options?: CronOptions<T>): CronOption
   options.fixedTimeRule = d(options.fixedTimeRule, "single-value");
   options.allowPast = d(options.allowPast, false);
 
+  // Plain JavaScript callers may pass a numeric string (e.g. from an
+  // environment variable), as interval/utcOffset/dayOffset already accept
+  const rawMaxRuns: unknown = options.maxRuns;
+  if (typeof rawMaxRuns === "string") {
+    options.maxRuns = rawMaxRuns.trim() === "" ? NaN : Number(rawMaxRuns);
+  }
+
   options.interval = options.interval === void 0 ? 0 : parseInt(options.interval.toString(), 10);
   options.utcOffset = options.utcOffset === void 0
     ? void 0
