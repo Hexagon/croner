@@ -877,3 +877,39 @@ test("Jobs created with the same options object are scheduled the same", functio
   assertEquals(first.nextRun(reference)?.toISOString(), "2026-06-10T12:00:00.500Z");
   assertEquals(second.nextRun(reference)?.toISOString(), "2026-06-10T12:00:00.500Z");
 });
+
+test("maxRuns must be a non-negative integer or Infinity", function () {
+  const message = "CronOptions: maxRuns must be a non-negative integer or Infinity.";
+  for (const maxRuns of [NaN, -1, -Infinity, 1.5, 0.5, "", "5abc", "a", null, true]) {
+    assertThrows(
+      () => new Cron("* * * * * *", { maxRuns: maxRuns as unknown as number, paused: true }),
+      Error,
+      message,
+    );
+  }
+  const zero = new Cron("* * * * * *", { maxRuns: 0, paused: true });
+  assertEquals(zero.runsLeft(), 0);
+  assertEquals(zero.nextRun(), null);
+  assertEquals(new Cron("* * * * * *", { maxRuns: 2, paused: true }).runsLeft(), 2);
+  // A numeric string is accepted, as for interval
+  assertEquals(
+    new Cron("* * * * * *", { maxRuns: "2" as unknown as number, paused: true }).runsLeft(),
+    2,
+  );
+  // A large limit is kept as given, not read as 1 from "1e+21"
+  const large = new Cron("* * * * * *", { maxRuns: 1e21, paused: true });
+  assertEquals(large.nextRuns(3).length, 3);
+});
+
+test("runsLeft() of an unlimited job is unchanged by the maxRuns validation", function () {
+  assertEquals(new Cron("* * * * * *").runsLeft(), undefined);
+  assertEquals(new Cron("* * * * * *", {}).runsLeft(), Infinity);
+  assertEquals(new Cron("* * * * * *", { maxRuns: Infinity }).runsLeft(), Infinity);
+});
+
+test("A frozen options object with a numeric string maxRuns is not modified", function () {
+  const options = Object.freeze({ maxRuns: "2" as unknown as number, paused: true });
+  const job = new Cron("* * * * * *", options);
+  assertEquals(job.runsLeft(), 2);
+  assertEquals(options.maxRuns, "2" as unknown as number);
+});
