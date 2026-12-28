@@ -442,6 +442,7 @@ class Cron<T = undefined> {
     if (this._states.maxRuns !== undefined && n > this._states.maxRuns) {
       n = this._states.maxRuns;
     }
+    assertRunCount(n);
     // Without a date, start from now like nextRun(), which counts the interval from the last run
     return this._enumerateRuns(n, previous || undefined, "next", !!previous);
   }
@@ -456,6 +457,7 @@ class Cron<T = undefined> {
    * @returns - Previous n run times in reverse chronological order (most recent first)
    */
   public previousRuns(n: number, reference?: Date | string): Date[] {
+    assertRunCount(n);
     if (this._startAt && this.options.interval && !this._states.once) {
       return this._previousIntervalRuns(n, this._toMs(reference || new Date()), this._startAt);
     }
@@ -1624,3 +1626,16 @@ export {
   scheduledJobs,
   swedish,
 };
+
+/**
+ * A run count has to be a non-negative integer. A fractional count would
+ * silently round up, NaN and negative counts would silently return no runs,
+ * and Infinity would enumerate runs forever, growing the result without bound.
+ */
+function assertRunCount(n: number): void {
+  if (!Number.isInteger(n) || n < 0) {
+    throw new RangeError(
+      "Cron: Number of runs has to be a non-negative integer, got: " + n,
+    );
+  }
+}
