@@ -15,6 +15,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `previousRuns()`, `nextRun()`, and `match()` could emit or accept dates outside the supported
+  1-9999 year range, or bypass explicit year constraints, when a timezone, `utcOffset`, or
+  `dayOffset` shifted the wall clock past year 9999 or before year 1.
 - `isRunning()` on a one-off job could return false while an overdue timer was still pending.
 - With `interval` and no `startAt`, `previousRuns()` could return a run moved out of a DST gap that
   was up to a second too close to a reference with milliseconds.

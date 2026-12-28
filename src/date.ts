@@ -708,6 +708,18 @@ class CronDate<T = undefined> {
     // Make sure seconds has not gotten out of bounds
     this.apply();
 
+    // Years 1-9999 are supported, there is no run after year 9999
+    if (this.year > 9999) return null;
+
+    if (this.year < 1) {
+      this.year = 1;
+      this.month = 0;
+      this.day = 1;
+      this.hour = 0;
+      this.minute = 0;
+      this.second = 0;
+    }
+
     // Recursively change each part (y, m, d ...) until next match is found, return null on failure
     return this.recurse(pattern, options, 0);
   }
@@ -747,6 +759,15 @@ class CronDate<T = undefined> {
 
     // Years 1-9999 are supported, there is no run before year 1
     if (this.year < 1) return null;
+
+    if (this.year > 9999) {
+      this.year = 9999;
+      this.month = 11;
+      this.day = 31;
+      this.hour = 23;
+      this.minute = 59;
+      this.second = 59;
+    }
 
     // Recursively change each part (y, m, d ...) until previous match is found, return null on failure
     return this.recurseBackward(pattern, options, 0);
@@ -1090,10 +1111,14 @@ class CronDate<T = undefined> {
    * @returns true if the date matches the pattern, false otherwise
    */
   public match(pattern: CronPattern, options: CronOptions<T>): boolean {
+    // Years 1-9999 are supported
+    if (this.year < 1 || this.year > 9999) {
+      return false;
+    }
+
     // Check year if year constraints exist
     if (!pattern.starYear) {
       if (
-        this.year < 0 ||
         this.year >= pattern.year.length ||
         pattern.year[this.year] === 0
       ) {
