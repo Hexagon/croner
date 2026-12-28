@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertThrows } from "@std/assert";
 import { Cron } from "../src/croner.ts";
 import { test } from "@cross/test";
 
@@ -6,6 +6,14 @@ test("previousRuns() should return empty array when n is 0", () => {
   const job = new Cron("0 0 * * *");
   const runs = job.previousRuns(0);
   assertEquals(runs.length, 0);
+});
+
+test("nextRuns() and previousRuns() should reject a non-integer count", () => {
+  const job = new Cron("0 0 * * *", { paused: true });
+  for (const n of [2.5, Number.NaN, Number.POSITIVE_INFINITY, -1]) {
+    assertThrows(() => job.nextRuns(n), RangeError);
+    assertThrows(() => job.previousRuns(n), RangeError);
+  }
 });
 
 test("previousRuns() should return previous scheduled times", () => {
