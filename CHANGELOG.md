@@ -15,6 +15,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Hourly jobs could skip runs when the clock went back more than three hours, as in
+  Pacific/Kwajalein in 1969.
 - `isRunning()` on a one-off job could return false while an overdue timer was still pending.
 - With `interval` and no `startAt`, `previousRuns()` could return a run moved out of a DST gap that
   was up to a second too close to a reference with milliseconds.
