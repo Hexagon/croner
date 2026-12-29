@@ -15,6 +15,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- With `interval` and no `startAt`, a job in a named timezone could skip a run due just as a
+  previous callback returned. It now runs as it does with a fixed UTC offset.
 - `isRunning()` on a one-off job could return false while an overdue timer was still pending.
 - With `interval` and no `startAt`, `previousRuns()` could return a run moved out of a DST gap that
   was up to a second too close to a reference with milliseconds.

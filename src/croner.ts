@@ -1410,8 +1410,10 @@ class Cron<T = undefined> {
         }
       }
 
-      // The next run is at least the interval later
-      if (ms + intervalMs >= endMs) break;
+      // A late start can put the next whole-second target inside the callback. Count from
+      // the actual start here, including milliseconds that getTime() drops in a named timezone.
+      const started = run.ms ? this._toMs(run) : ms;
+      if (started + intervalMs >= endMs) break;
       run = this._findOccurrence(ms, 1, true);
       index++;
     }
