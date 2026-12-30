@@ -15,6 +15,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `utcOffset`, `interval` and `dayOffset` took the leading number of a string and ignored the rest:
+  `"+05:30"` was read as 5 minutes and `"1h"` as 1 second. Such strings are now rejected.
 - `isRunning()` on a one-off job could return false while an overdue timer was still pending.
 - With `interval` and no `startAt`, `previousRuns()` could return a run moved out of a DST gap that
   was up to a second too close to a reference with milliseconds.

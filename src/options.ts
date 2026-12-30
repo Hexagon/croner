@@ -201,11 +201,9 @@ function CronOptionsHandler<T = undefined>(options?: CronOptions<T>): CronOption
   options.fixedTimeRule = d(options.fixedTimeRule, "single-value");
   options.allowPast = d(options.allowPast, false);
 
-  options.interval = options.interval === void 0 ? 0 : parseInt(options.interval.toString(), 10);
-  options.utcOffset = options.utcOffset === void 0
-    ? void 0
-    : parseInt(options.utcOffset.toString(), 10);
-  options.dayOffset = options.dayOffset === void 0 ? 0 : parseInt(options.dayOffset.toString(), 10);
+  options.interval = parseIntegerOption(d(options.interval, 0));
+  options.utcOffset = options.utcOffset === void 0 ? void 0 : parseIntegerOption(options.utcOffset);
+  options.dayOffset = parseIntegerOption(d(options.dayOffset, 0));
 
   // Validate mode option
   if (
@@ -226,6 +224,20 @@ function CronOptionsHandler<T = undefined>(options?: CronOptions<T>): CronOption
     options.timezone = void 0;
   }
 
+  if (options.utcOffset !== void 0) {
+    if (isNaN(options.utcOffset)) {
+      throw new Error(
+        "CronOptions: Invalid value passed for utcOffset, should be number representing minutes offset from UTC.",
+      );
+    } else if (options.utcOffset < -870 || options.utcOffset > 870) {
+      throw new Error("CronOptions: utcOffset out of bounds.");
+    }
+
+    if (options.timezone) {
+      throw new Error("CronOptions: Combining 'utcOffset' with 'timezone' is not allowed.");
+    }
+  }
+
   // Read startAt and stopAt in the timezone (or UTC offset) of the job
   const tz = options.timezone ?? options.utcOffset;
   if (options.startAt) {
@@ -241,20 +253,6 @@ function CronOptionsHandler<T = undefined>(options?: CronOptions<T>): CronOption
     throw new Error("CronOptions: Supplied value for interval can not be negative");
   }
 
-  if (options.utcOffset !== void 0) {
-    if (isNaN(options.utcOffset)) {
-      throw new Error(
-        "CronOptions: Invalid value passed for utcOffset, should be number representing minutes offset from UTC.",
-      );
-    } else if (options.utcOffset < -870 || options.utcOffset > 870) {
-      throw new Error("CronOptions: utcOffset out of bounds.");
-    }
-
-    if (options.timezone) {
-      throw new Error("CronOptions: Combining 'utcOffset' with 'timezone' is not allowed.");
-    }
-  }
-
   if (options.unref !== true && options.unref !== false) {
     throw new Error("CronOptions: Unref should be either true, false or undefined(false).");
   }
@@ -266,6 +264,15 @@ function CronOptionsHandler<T = undefined>(options?: CronOptions<T>): CronOption
   }
 
   return options;
+}
+
+/**
+ * Reads the integer part of a number or numeric string. parseInt() alone ignores any text that
+ * follows the digits, so text that is not a number as a whole is NaN here.
+ */
+function parseIntegerOption(value: number | string): number {
+  const text = String(value);
+  return isNaN(Number(text)) ? NaN : parseInt(text, 10);
 }
 
 /**
