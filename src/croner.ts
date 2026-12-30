@@ -1295,9 +1295,7 @@ class Cron<T = undefined> {
    * as the offset does not change. The interval is elapsed time, and the pattern is matched
    * against the wall clock, so the cycles are only skipped where those two move together.
    *
-   * Within an hour or a day, the matches also repeat every minute or hour when every minute, or
-   * every minute and hour, matches (see _repeatTime). Shorter cycles are skipped there too, up to
-   * the end of that hour or day, so that patterns that match often do not walk a day of runs.
+   * Shorter cycles also repeat within parts of a day (see _repeatTime), up to the segment's end.
    *
    * Returns null if that takes more than maxSteps runs.
    */
@@ -1316,9 +1314,11 @@ class Cron<T = undefined> {
     let seen: Map<number, { ms: number; index: number }> | undefined = periodMs
       ? new Map()
       : undefined;
-    // The runs since the last skip in the current hour or day, by UTC offset and time in the
-    // shorter period
-    const repeat = skip ? this._repeatTime() : undefined;
+    // Keep the existing skips on bounded walks: changing the step count could change when an
+    // interval without startAt is reset.
+    const extend = maxSteps === Infinity && first !== null && endMs - first.getTime() > MS_PER_HOUR;
+    const repeat = skip ? this._repeatTime(extend) : undefined;
+    // The runs since the last skip in the current segment, by UTC offset and time in the period
     const near = new Map<number, { ms: number; index: number }>();
     let segment = NaN;
     // While the offset changes, look for a cycle from here on
@@ -1367,7 +1367,8 @@ class Cron<T = undefined> {
       if (repeat) {
         const localMs = utcTime(run.year, run.month, run.day, run.hour, run.minute, run.second);
         const offsetMs = localMs - ms;
-        const current = Math.floor(localMs / repeat.segmentMs);
+        const slot = repeat.segmentMs === MS_PER_HOUR ? run.hour : run.minute;
+        const current = Math.floor(localMs / repeat.segmentMs) + (repeat.spans?.[slot] ?? 1);
         if (current !== segment) {
           near.clear();
           segment = current;
@@ -1380,24 +1381,24 @@ class Cron<T = undefined> {
         } else {
           const cycleMs = ms - earlier.ms;
           // Keep enough cycles ahead of endMs to find the last n runs in, the run skipped to in
-          // the same hour or day, and the offset the same from before the cycle to a cycle after
+          // the same segment, and the offset the same from before the cycle to a cycle after
           // that run. Each search for a run then stays within one cycle of the run it starts from
           // endMs can be in an hour without matches after this hour or day, and the last n runs
           // are then the ones before its end, so keep enough cycles before the end for them too
           const runsPerCycle = index - earlier.index;
           let limitMs = Math.min(
             endMs - (Math.ceil(n / runsPerCycle) + 1) * cycleMs,
-            (current + 1) * repeat.segmentMs - offsetMs - 1000 -
+            current * repeat.segmentMs - offsetMs - 1000 -
               Math.ceil((n - 1) / runsPerCycle) * cycleMs,
           );
-          const changeMs = nextOffsetChange(
-            earlier.ms - MS_PER_HOUR,
-            limitMs + cycleMs + MS_PER_HOUR,
-            tz,
-          );
+          // Local resolution probes three hours on either side and reads the wall time as UTC.
+          const margin = repeat.spans ? Math.max(3 * MS_PER_HOUR, Math.abs(offsetMs)) : MS_PER_HOUR;
+          const changeMs = limitMs - ms < cycleMs
+            ? undefined
+            : nextOffsetChange(earlier.ms - margin, limitMs + cycleMs + margin, tz);
           // The change is found to within an hour
           if (changeMs !== undefined) {
-            limitMs = Math.min(limitMs, changeMs - 2 * MS_PER_HOUR - cycleMs);
+            limitMs = Math.min(limitMs, changeMs - MS_PER_HOUR - margin - cycleMs);
           }
           const cycles = Math.floor((limitMs - ms) / cycleMs);
           near.clear();
@@ -1423,19 +1424,31 @@ class Cron<T = undefined> {
   }
 
   /**
-   * The matches of the pattern within an hour or a day: they repeat every minute (periodMs) within
-   * each hour or day (segmentMs) if every minute matches, or every hour within each day if every
-   * hour does. Undefined otherwise. The wall clock times, not the instants.
+   * Short periods of the wall-clock pattern. `spans` gives the number of units left in a segment
+   * of consecutive matching hours or minutes. Without it, the segment is one unit long.
    */
-  private _repeatTime(): { periodMs: number; segmentMs: number } | undefined {
+  private _repeatTime(
+    extend: boolean,
+  ): { periodMs: number; segmentMs: number; spans?: number[] } | undefined {
     const pattern = this._states.pattern;
     const all = (field: number[]) => field.every((value) => value === 1);
     const hours = all(pattern.hour);
-    if (all(pattern.minute)) {
-      return { periodMs: 60_000, segmentMs: hours ? MS_PER_DAY : MS_PER_HOUR };
+    const minutes = all(pattern.minute);
+    if (hours) return { periodMs: minutes ? 60_000 : MS_PER_HOUR, segmentMs: MS_PER_DAY };
+    if (!extend || pattern.isFixedTime || this.options.dayOffset) {
+      return minutes ? { periodMs: 60_000, segmentMs: MS_PER_HOUR } : undefined;
     }
-    if (hours) return { periodMs: MS_PER_HOUR, segmentMs: MS_PER_DAY };
-    return undefined;
+    // A minute period that fits in an hour also repeats across consecutive matching hours.
+    const repeats = (period: number) =>
+      pattern.minute.every((value, i) => value === pattern.minute[i % period]);
+    const minutePeriod = minutes ? 1 : [2, 3, 4, 5, 6, 10, 12, 15, 20, 30].find(repeats);
+    const withinHour = minutePeriod === undefined &&
+      pattern.minute.some((value, i) => value && pattern.minute[i + 1]);
+    const field = withinHour ? pattern.minute : pattern.hour;
+    const spans = field.slice();
+    for (let i = field.length - 1; i >= 0; i--) spans[i] = 1 + (field[i + 1] ? spans[i + 1] : 0);
+    const periodMs = (minutePeriod ?? (withinHour ? 1 : 60)) * 60_000;
+    return { periodMs, segmentMs: withinHour ? 60_000 : MS_PER_HOUR, spans };
   }
 
   /**

@@ -445,3 +445,51 @@ test("previousRuns() with startAt and interval skips repeating minutes when the 
     assertEquals(searches < 50_000, true, `${label}: ${searches} searches`);
   }
 });
+
+for (
+  const [pattern, last, next] of [
+    ["*/10 */5 8-17 * * MON-FRI", "15:30", "15:35"],
+    ["*/10 0-29 8-17 * * MON-FRI", "15:29", "16:00"],
+  ]
+) {
+  test(`the interval walk skips repeated runs within working hours for ${pattern}`, () => {
+    const startAt = "2026-11-24T00:00:00";
+    const date = new Date("2026-12-24T15:31:13Z");
+    const options = { timezone: "Europe/Stockholm", interval: 17, startAt };
+    const job = new Cron(pattern, options);
+    const internal = job as unknown as { _findOccurrence: (...args: unknown[]) => unknown };
+    const find = internal._findOccurrence.bind(job);
+    let searches = 0;
+    internal._findOccurrence = (...args: unknown[]) => {
+      searches++;
+      return find(...args);
+    };
+
+    assertEquals(
+      job.previousRuns(3, date).map((run) => run.toISOString()),
+      [40, 20, 0].map((second) => `2026-12-24T${last}:${String(second).padStart(2, "0")}.000Z`),
+    );
+    assertEquals(
+      new Cron(pattern, options).nextRun(date)?.toISOString(),
+      `2026-12-24T${next}:00.000Z`,
+    );
+    assertEquals(searches < 4000, true, `${searches} searches`);
+  });
+}
+
+test("short interval cycles keep both passes of a half-hour rollback", () => {
+  const pattern = "*/10 */5 0-5 * * *";
+  const options = {
+    timezone: "Australia/Lord_Howe",
+    interval: 17,
+    startAt: "2026-04-04T12:00:00Z",
+  };
+  const date = new Date("2026-04-04T15:00:00.500Z");
+  assertEquals(new Cron(pattern, options).previousRuns(4, date).map((run) => run.toISOString()), [
+    "2026-04-04T15:00:00.000Z",
+    "2026-04-04T14:55:40.000Z",
+    "2026-04-04T14:55:20.000Z",
+    "2026-04-04T14:55:00.000Z",
+  ]);
+  assertEquals(new Cron(pattern, options).nextRun(date)?.toISOString(), "2026-04-04T15:00:20.000Z");
+});

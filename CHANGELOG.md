@@ -23,8 +23,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - With `interval` and no `startAt`, `nextRun()` can skip replaying missed runs after a clock
   jump when a recent gap between matches determines the next run (#591).
 - With `interval`, finding the runs after a long time, as `nextRun()` does after a clock jump
-  and `previousRuns()` does with `startAt`, also skips ahead when every minute, or every minute
-  and hour, matches. Patterns that match often no longer walk every run of the day (#591, #564).
+  and `previousRuns()` does with `startAt`, skips repeating minutes or hours. With `startAt`,
+  it can also skip cycles within consecutive matching hours or minutes, as in
+  `*/10 */5 8-17 * * MON-FRI` (#591, #564).
 - With `interval` and no `startAt`, a late start could let a run skipped by `pause()` or
   `protect` fire as soon as the job resumed or was no longer busy.
 - With `startAt` and `interval`, `isRunning()` could return false after a late run even though
