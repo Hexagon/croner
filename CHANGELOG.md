@@ -15,6 +15,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Bundlers that use legacy package entry fields, such as older Metro versions and Browserify,
+  now load an entry that exports `Cron` instead of the standalone browser script.
 - `isRunning()` on a one-off job could return false while an overdue timer was still pending.
 - With `interval` and no `startAt`, `previousRuns()` could return a run moved out of a DST gap that
   was up to a second too close to a reference with milliseconds.

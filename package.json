@@ -52,7 +52,6 @@
   ],
   "type": "module",
   "main": "./dist/croner.cjs",
-  "browser": "./dist/croner.umd.js",
   "module": "./dist/croner.js",
   "types": "./dist/croner.d.ts",
   "exports": {
