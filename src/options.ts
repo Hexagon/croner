@@ -267,12 +267,12 @@ function CronOptionsHandler<T = undefined>(options?: CronOptions<T>): CronOption
 }
 
 /**
- * Reads the integer part of a number or numeric string. parseInt() alone ignores any text that
- * follows the digits, so text that is not a number as a whole is NaN here.
+ * Parses a decimal integer. Strings allow a sign and surrounding whitespace.
  */
 function parseIntegerOption(value: number | string): number {
   const text = String(value);
-  return isNaN(Number(text)) ? NaN : parseInt(text, 10);
+  const valid = typeof value === "string" ? /^\s*[+-]?\d+\s*$/.test(text) : !isNaN(Number(text));
+  return valid ? parseInt(text, 10) : NaN;
 }
 
 /**

@@ -73,15 +73,16 @@ for (
     ["dayOffset", "2days"],
   ] as const
 ) {
+  const invalidValues = [malformed, "", "   ", "Infinity", Infinity, "0x10", "1e3", "60.75"];
   test(`Invalid numeric strings for ${option} should throw`, function () {
-    for (const value of [malformed, "", "   ", "Infinity", Infinity]) {
+    for (const value of invalidValues) {
       const options = { [option]: value };
       assertThrows(() => new Cron("0 0 12 * * *", options), Error, option);
     }
   });
 
   test(`Cron.validate should reject invalid ${option}`, function () {
-    for (const value of [malformed, "", "   ", "Infinity", Infinity]) {
+    for (const value of invalidValues) {
       const options = { [option]: value };
       const result = Cron.validate("0 0 12 * * *", options);
       assert(!result.valid);
@@ -99,20 +100,22 @@ test("Invalid utcOffset is reported before startAt and stopAt are read with it",
   }
 });
 
-test("Numeric strings and fractions should work for utcOffset, interval and dayOffset", function () {
+test("Integer strings and fractional numbers should work for utcOffset, interval and dayOffset", function () {
   const pattern = "0 0 12 * * *";
   for (
-    const [values, expected] of [
-      [["-120", "60", "-2"], [-120, 60, -2]],
-      [["-120.75", "60.75", "-2.75"], [-120, 60, -2]],
-      [[-120.75, 60.75, -2.75], [-120, 60, -2]],
+    const [utcOffset, interval, dayOffset] of [
+      ["-120", "60", "-2"],
+      [" -120 ", "+60", "-2"],
+      [-120.75, 60.75, -2.75],
     ]
   ) {
-    const [utcOffset, interval, dayOffset] = values;
     const options = { utcOffset, interval, dayOffset };
     // @ts-expect-error Exercise numeric strings from JavaScript callers
     const job = new Cron(pattern, options);
-    assertEquals([job.options.utcOffset, job.options.interval, job.options.dayOffset], expected);
+    assertEquals(
+      [job.options.utcOffset, job.options.interval, job.options.dayOffset],
+      [-120, 60, -2],
+    );
     // @ts-expect-error Exercise numeric strings from JavaScript callers
     assertEquals(Cron.validate(pattern, options), { valid: true });
   }
