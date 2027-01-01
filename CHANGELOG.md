@@ -9,6 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A day-of-week range of `0-SUN` now matches only Sunday, like `SUN-SUN`, instead of every day.
 - Hourly jobs could skip runs when the clock went back more than three hours, as in
   Pacific/Kwajalein in 1969 (#616).
 - With `interval` and no `startAt`, a job in a named timezone could skip a run due just as a
