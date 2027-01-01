@@ -2,6 +2,15 @@ import { assert, assertEquals } from "@std/assert";
 import { test } from "@cross/test";
 import { Cron, CronDate } from "../src/croner.ts";
 
+test("hourly runs cross the 23-hour rollback in Pacific/Kwajalein in both directions", () => {
+  // At 13:00 UTC the offset changed from +11 to -12, repeating 01:00 through 23:59.
+  const job = new Cron("0 0 * * * *", { timezone: "Pacific/Kwajalein" });
+  const before = new Date("1969-09-30T12:00:00Z");
+  const after = new Date("1969-09-30T13:00:00Z");
+  assertEquals(job.nextRun(before), after);
+  assertEquals(job.previousRuns(1, after), [before]);
+});
+
 const overlaps = [
   { timezone: "Europe/Stockholm", first: "2026-10-25T00:00:00Z", width: 60 },
   { timezone: "America/New_York", first: "2026-11-01T05:00:00Z", width: 60 },

@@ -221,14 +221,14 @@ export function resolveLocal(tp: TimePoint): LocalResolution {
   const guessLocal = toTZ(new Date(guessMs), tp.tz);
 
   if (timePointsMatch(guessLocal, tp)) {
-    // The time exists. It occurs twice if the offset drops within a few hours,
-    // and the same local time is found one offset change earlier or later.
+    // Look a day either side for a second occurrence of the same local time.
+    // A change of UTC offset can repeat nearly a whole day, as in Kwajalein in 1969.
     const offset = timePointToMs(guessLocal) - guessMs;
-    const earlierMs = guessMs - (offsetAt(guessMs - DST_PROBE_MS) - offset);
+    const earlierMs = guessMs - (offsetAt(guessMs - DAY_MS) - offset);
     if (earlierMs < guessMs && timePointsMatch(toTZ(new Date(earlierMs), tp.tz), tp)) {
       return { kind: "ambiguous", earlier: new Date(earlierMs), later: new Date(guessMs) };
     }
-    const laterMs = guessMs + (offset - offsetAt(guessMs + DST_PROBE_MS));
+    const laterMs = guessMs + (offset - offsetAt(guessMs + DAY_MS));
     if (laterMs > guessMs && timePointsMatch(toTZ(new Date(laterMs), tp.tz), tp)) {
       return { kind: "ambiguous", earlier: new Date(guessMs), later: new Date(laterMs) };
     }
@@ -248,11 +248,6 @@ export function resolveLocal(tp: TimePoint): LocalResolution {
     after: new Date(Math.max(guessMs, guess2Ms)),
   };
 }
-
-/**
- * No DST transition moves the clock more than this, so it is far enough to look for one
- */
-const DST_PROBE_MS = 3 * 3600000;
 
 /**
  * Helper function to get the UTC offset of a timezone at an instant

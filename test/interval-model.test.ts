@@ -219,6 +219,32 @@ for (const withStopAt of [false, true]) {
   });
 }
 
+test("a run due during the callback still runs in a named timezone", async () => {
+  const start = Date.UTC(2026, 0, 1, 9, 30); // 11:30 in Sofia. First coffee, double espresso.
+  const clock = useClock(start);
+  const shots: number[] = [];
+  const job = new Cron("* * * * * *", {
+    timezone: "Europe/Sofia",
+    interval: 1,
+    stopAt: new Date(start + 2500),
+  });
+  try {
+    job.schedule(() => {
+      shots.push(clock.now - start);
+      if (shots.length === 1) clock.now += 5;
+    });
+    clock.fire(995); // Starts at 1.995s and finishes just as the last run is due.
+    const next = job.nextRun();
+    if (clock.timer()) clock.fire(1);
+    await settle();
+    assertEquals(shots, [1995, 2001]);
+    assertEquals(next, new Date(start + 2000));
+  } finally {
+    job.stop();
+    clock.restore();
+  }
+});
+
 test("isRunning() stays true when the next startAt slot is armed after a late run", async () => {
   const startAt = Date.UTC(2026, 0, 1, 0, 0, 5);
   const clock = useClock(startAt - SECOND);
