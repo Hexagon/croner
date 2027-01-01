@@ -5,6 +5,13 @@ All notable changes to Croner will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Hourly jobs could skip runs when the clock went back more than three hours, as in
+  Pacific/Kwajalein in 1969.
+
 ## [11.2.2] - 2027-01-01
 
 ### Changed
