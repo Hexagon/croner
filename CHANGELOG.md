@@ -5,75 +5,85 @@ All notable changes to Croner will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [11.2.2] - 2027-01-01
 
 ### Changed
 
 - A job uses about 3 kB of memory instead of about 83 kB. Each pattern held its own array of
   10000 years. Patterns with a wildcard year, which is all patterns of five or six fields, now
-  share one array, which is frozen: `pattern.year` of such a pattern can no longer be written to.
+  share one array, which is frozen: `pattern.year` of such a pattern can no longer be written
+  to (#583).
 
 ### Fixed
 
-- `isRunning()` on a one-off job could return false while an overdue timer was still pending.
+- `isRunning()` on a one-off job could return false while an overdue timer was still pending (#612).
 - With `interval` and no `startAt`, `previousRuns()` could return a run moved out of a DST gap that
-  was up to a second too close to a reference with milliseconds.
+  was up to a second too close to a reference with milliseconds (#610).
 - With `interval` and no `startAt`, a skipped run could fire after the clock stepped back if
-  `nextRun()` was called while the clock was ahead.
+  `nextRun()` was called while the clock was ahead (#594).
 - With `interval` and no `startAt`, `nextRun()` can skip replaying missed runs after a clock
-  jump when a recent gap between matches determines the next run (#591).
+  jump when a recent gap between matches determines the next run (#591, #592).
 - With `interval`, finding the runs after a long time, as `nextRun()` does after a clock jump
   and `previousRuns()` does with `startAt`, also skips ahead when every minute, or every minute
-  and hour, matches. Patterns that match often no longer walk every run of the day (#591, #564).
+  and hour, matches. Patterns that match often no longer walk every run of the
+  day (#591, #564, #593).
 - With `interval` and no `startAt`, a late start could let a run skipped by `pause()` or
-  `protect` fire as soon as the job resumed or was no longer busy.
+  `protect` fire as soon as the job resumed or was no longer busy (#588).
 - With `startAt` and `interval`, `isRunning()` could return false after a late run even though
-  the next run was scheduled.
+  the next run was scheduled (#582).
 - A one-off job with both `startAt` and `interval` could fire immediately even when it was more
-  than a second overdue and `allowPast` was false.
+  than a second overdue and `allowPast` was false (#577).
 - With `interval` and no `startAt`, `previousRuns()` could skip runs just before `stopAt` when the
-  reference was later. The interval is now counted from the supplied reference.
+  reference was later. The interval is now counted from the supplied reference (#578).
 - ISO strings without an offset that include surrounding whitespace (such as `" 2026-03-08 02:30:00 "`)
   now preserve their wall-clock time instead of falling back to the host timezone, avoiding a
-  one-hour shift when the time falls inside a host DST gap.
+  one-hour shift when the time falls inside a host DST gap (#574).
 - `new CronDate(cronDate, tz)` ignored the target timezone or UTC offset and kept the input
   `CronDate`'s timezone instead. Passing a different `tz` now converts the date to that timezone
-  or offset while preserving milliseconds; omitting `tz` still copies the original timezone.
+  or offset while preserving milliseconds; omitting `tz` still copies the original timezone (#573).
 - With `startAt` and `interval`, `nextRun()`, `nextRuns(n)`, `enumerate()` and `msToNext()` without
   a date gave a run that the scheduler skips because it is too close to a manual `trigger()`: with a
   run every other Friday and a `trigger()` the day before one, `nextRun()` gave that Friday, while
-  the job ran two weeks later. They now give the run after it.
+  the job ran two weeks later. They now give the run after it (#568).
 - With `startAt` and `interval`, a run that started a second or more late made the job skip the next
   one: with a run every other Friday, four weeks passed. The interval now counts from when the run
-  was due. The next run can start less than `interval` seconds after a late one (#569).
+  was due. The next run can start less than `interval` seconds after a late one (#569, #572).
 - With `interval` but no `startAt`, `nextRun()` gave a later time than the job ran at after runs
   were skipped by `pause()` or `protect`. The skipped times now count as runs in both, as they do
   with `startAt`. After a pause or clock jump of more than 31 days with at least one missed run,
   or with more skipped runs than can be counted quickly, the interval counts from the current
-  time instead, as before.
+  time instead, as before (#572, #597, #602).
 - With `interval` but no `startAt`, a job stood still when the clock was set back, until the clock
-  had passed the last run again. It now runs at the next match.
+  had passed the last run again. It now runs at the next match (#572).
 - A job without `interval` could skip runs or stand still after the clock was set back while it was
   paused, blocked by `protect` or just after `trigger()`, as it kept waiting for the run it had
   planned before the step. It now runs at the next match.
 - `previousRun()` went back to an earlier run when runs overlapped and the earlier one finished
   last: with runs started at 12:00 and 12:01, it gave 12:01 and then 12:00 once the first run was
-  done. It now stays at 12:01.
+  done. It now stays at 12:01 (#579).
 - A one-off job with `protect` checked again without a delay while a manual `trigger()` was running
   at its time, and called the `protect` callback hundreds of times a second. It now checks once a
-  second.
+  second (#596).
 - A paused one-off job that was due at the exact millisecond it was scheduled checked again without
-  a delay. It now waits a second between checks, as when it is overdue.
+  a delay. It now waits a second between checks, as when it is overdue (#599).
 - With a named `timezone`, a one-off job created less than a second after its date could be dropped
   without running. How late it is was counted from the start of the second its date is in, so a date
-  at `12:00:00.900` was already too old at `12:00:01.001`. It now counts from the date as given.
+  at `12:00:00.900` was already too old at `12:00:01.001`. It now counts from the date as
+  given (#603).
 - With `interval` and no `startAt`, after a clock jump of just over 31 days while paused or blocked
-  by `protect`, the job could run earlier than `nextRun()` had reported.
+  by `protect`, the job could run earlier than `nextRun()` had reported (#604).
 
 ### Documentation
 
 - Corrected the README for `startAt` with `interval`. A matching `startAt` is included.
-  The interval counts from the first match (#494).
+  The interval counts from the first match (#494, #570).
+
+### Contributors
+
+Thanks to @pacocartones (#568), @cosmoh8sgrass (#573), @ZhenyangZent (#574), @dholakashyap (#603)
+and @daTuzzo (#610, #612) for their first contributions, to @salfetka-gold (#570, #577, #578, #582,
+#588, #592, #594, #602, #604) and @FayazNoor (#579, #596) for more fixes, and to @salfetka-gold for
+reporting #591.
 
 ## [11.2.1] - 2026-12-24
 
