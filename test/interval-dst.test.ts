@@ -68,6 +68,20 @@ test("previousRuns counts the interval in elapsed time too", () => {
   ]);
 });
 
+test("previousRuns counts the full interval back to a run in a DST gap", () => {
+  // America/New_York, 2026-03-08: 02:00 EST jumps to 03:00 EDT (07:00Z), so 02:30 runs at 07:00Z
+  for (const interval of [1, 3600]) {
+    const job = new Cron("0 30 2 * * *", { timezone: "America/New_York", interval });
+    const gapRun = Date.parse("2026-03-08T07:00:00Z");
+    assertEquals(iso(job.previousRuns(1, new Date(gapRun + interval * 1000 - 500))), [
+      "2026-03-07T07:30:00.000Z",
+    ]);
+    assertEquals(iso(job.previousRuns(1, new Date(gapRun + interval * 1000))), [
+      "2026-03-08T07:00:00.000Z",
+    ]);
+  }
+});
+
 test("an interval that reaches past the supported years leaves no runs", () => {
   const job = new Cron("0 0 * * * *", { timezone: "Europe/Paris", interval: 1e12 });
   const reference = new Date("2026-06-10T12:00:00Z");

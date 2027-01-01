@@ -94,11 +94,10 @@ test("OCPS 1.1: @hourly should run once an hour", function () {
   assertEquals(runs.length, 3, "Should return 3 runs");
   assertEquals(runs[0].getMinutes(), 0, "Should run at 0 minutes");
 
-  // Verify hours increment
-  const hour1 = runs[0].getHours();
-  const hour2 = runs[1].getHours();
-  const hour3 = runs[2].getHours();
-  assert(hour2 !== hour1 && hour3 !== hour2, "Should run in different hours");
+  // Compare elapsed time, as the local hour repeats when DST ends
+  const hour = 60 * 60 * 1000;
+  assertEquals(runs[1].getTime() - runs[0].getTime(), hour, "Should run one hour later");
+  assertEquals(runs[2].getTime() - runs[1].getTime(), hour, "Should run one hour later");
 });
 
 // Section 4.1: Case Insensitivity

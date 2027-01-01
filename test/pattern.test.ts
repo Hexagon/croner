@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
-import { Cron } from "../src/croner.ts";
+import { Cron, CronPattern } from "../src/croner.ts";
 import { shouldNotThrow, shouldThrow, testEach } from "./utils.ts";
 
 shouldNotThrow([
@@ -478,4 +478,21 @@ test("Mixed case modifiers should work (Lw, lW)", function () {
   assert(lwRun !== null);
   assert(LwRun !== null);
   assertEquals(lwRun.getTime(), LwRun.getTime());
+});
+
+test("Patterns with a wildcard year share one year array", function () {
+  const everyMinute = new CronPattern("* * * * *");
+  const everyYear = new CronPattern("0 0 0 1 1 * *");
+  const oneYear = new CronPattern("0 0 0 1 1 * 2030");
+
+  assert(everyMinute.year === everyYear.year);
+  assertEquals(everyMinute.year.length, 10000);
+  assertEquals(everyMinute.year[2030], 1);
+  assertThrows(() => {
+    everyMinute.year[2030] = 0;
+  }, TypeError);
+
+  assert(oneYear.year !== everyMinute.year);
+  assertEquals(oneYear.year[2030], 1);
+  assertEquals(oneYear.year[2031], 0);
 });

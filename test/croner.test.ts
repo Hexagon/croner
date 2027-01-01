@@ -416,9 +416,16 @@ test("maxRuns should be inherited from scheduler to job", function () {
   job.stop();
 });
 
+// On January 1st itself, the next one can still be today
+function nextJanuaryFirst(from: Date, hours: number, minutes: number, seconds: number): Date {
+  const target = new Date(from.getFullYear(), 0, 1, hours, minutes, seconds);
+  if (target <= from) target.setFullYear(target.getFullYear() + 1);
+  return target;
+}
+
 test("Test milliseconds to 01:01:01 XXXX-01-01 (most often next year), 1000s steps", function () {
   let prevRun = new Date(new Date().setMilliseconds(0)),
-    target = new Date(new Date((prevRun.getFullYear() + 1) + "-01-01 01:01:01").getTime()),
+    target = nextJanuaryFirst(prevRun, 1, 1, 1),
     scheduler = new Cron("1 1 1 1 1 *"),
     left,
     diff;
@@ -438,7 +445,7 @@ test("Test milliseconds to 01:01:01 XXXX-01-01 (most often next year), 1000s ste
 
 test("Test milliseconds to 23:59:59 XXXX-01-01 (most often next year), 1000s steps", function () {
   let prevRun = new Date(new Date().setMilliseconds(0)),
-    target = new Date(new Date((prevRun.getFullYear() + 1) + "-01-01 23:59:59").getTime()),
+    target = nextJanuaryFirst(prevRun, 23, 59, 59),
     scheduler = new Cron("59 59 23 1 1 *"),
     left,
     diff;
@@ -983,6 +990,34 @@ test("Fire-once job scheduled significantly in past (> 1s) should not fire", fun
   job.stop();
 });
 
+test("startAt and interval do not override allowPast for a one-off job", () => {
+  const RealDate = Date;
+  const now = RealDate.parse("2026-06-01T00:00:10Z");
+  const once = new RealDate("2026-06-01T00:00:02Z");
+  const startAt = "2026-06-01T00:00:00Z";
+  globalThis.Date = new Proxy(RealDate, {
+    construct(target, args, newTarget) {
+      return Reflect.construct(target, args.length === 0 ? [now] : args, newTarget);
+    },
+    get(target, property, receiver) {
+      return property === "now" ? () => now : Reflect.get(target, property, receiver);
+    },
+  });
+
+  try {
+    for (const allowPast of [false, true]) {
+      const job = new Cron(once, { utcOffset: 0, startAt, interval: 3600, allowPast });
+      assertEquals(job.nextRun(), allowPast ? once : null);
+      assertEquals(job.nextRuns(2), allowPast ? [once] : []);
+      assertEquals(job.msToNext(), allowPast ? -8000 : null);
+      assertEquals(job.nextRun(new Date()), null);
+      assertEquals(job.previousRuns(2), [once]);
+    }
+  } finally {
+    globalThis.Date = RealDate;
+  }
+});
+
 test(
   "Fire-once job with allowPast: true should fire even if significantly in past",
   //@ts-ignore
@@ -1137,6 +1172,45 @@ test("one-off allowPast catches up within the current second in a named timezone
   }
 });
 
+test("a one-off job up to a second late runs with and without a timezone", function () {
+  const RealDate = Date;
+  const now = RealDate.parse("2026-01-01T12:00:01.100Z");
+  const realSetTimeout = globalThis.setTimeout;
+  const delays: number[] = [];
+  const dropped: string[] = [];
+  globalThis.Date = new Proxy(RealDate, {
+    construct(target, args, newTarget) {
+      return Reflect.construct(target, args.length === 0 ? [now] : args, newTarget);
+    },
+    get(target, property, receiver) {
+      return property === "now" ? () => now : Reflect.get(target, property, receiver);
+    },
+  });
+  globalThis.setTimeout = ((_callback: () => void, delay: number) => {
+    delays.push(delay);
+    return 0;
+  }) as unknown as typeof setTimeout;
+
+  try {
+    for (const options of [{}, { utcOffset: 60 }, { timezone: "Europe/Stockholm" }]) {
+      for (const lateMs of [101, 200, 1000, 1001]) {
+        delays.length = 0;
+        const job = new Cron(new Date(now - lateMs), options, () => {});
+        if (!delays.length) dropped.push(`${lateMs} ms late, ${JSON.stringify(options)}`);
+        job.stop();
+      }
+    }
+  } finally {
+    globalThis.setTimeout = realSetTimeout;
+    globalThis.Date = RealDate;
+  }
+  assertEquals(dropped, [
+    "1001 ms late, {}",
+    '1001 ms late, {"utcOffset":60}',
+    '1001 ms late, {"timezone":"Europe/Stockholm"}',
+  ]);
+});
+
 test("a one-off job created for the current millisecond is scheduled", function () {
   const RealDate = Date;
   const now = RealDate.parse("2026-01-01T12:00:00.000Z");
@@ -1200,6 +1274,34 @@ test("isBusy() stays true until all overlapping runs have finished", async funct
   assertEquals([busyWhileFirstRuns, job.isBusy()], [true, false]);
 });
 
+for (const allowPast of [false, true]) {
+  test(
+    `A one-off job blocked by protect checks again once a second (allowPast: ${allowPast})`,
+    async () => {
+      let blocked = 0;
+      let runs = 0;
+      const job = new Cron(new Date(Date.now() + 200), {
+        allowPast,
+        protect: () => {
+          blocked++;
+        },
+      }, async () => {
+        runs++;
+        await sleep(900);
+      });
+      job.trigger();
+      await sleep(700);
+      assertEquals(blocked, 1);
+      assertEquals(runs, 1);
+      // The manual run has ended, so the job runs at its next check
+      await sleep(1000);
+      assertEquals(blocked, 1);
+      assertEquals(runs, 2);
+      job.stop();
+    },
+  );
+}
+
 test(
   "Overrun protection still blocks a scheduled run after a shorter overlapping run ends",
   async function () {
@@ -1228,6 +1330,28 @@ test("previousRun() is the start of a manually triggered run", async function ()
   await job.trigger();
   assertEquals(job.previousRun()!.getTime() - before < 200, true);
   job.stop();
+});
+
+test("previousRun() stays at the last started run when an earlier run finishes after it", async function () {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => release = resolve);
+  let calls = 0;
+  const job = new Cron("* * * * *", { paused: true }, async () => {
+    if (++calls === 1) await held;
+  });
+  const first = job.trigger();
+  await sleep(50);
+  await job.trigger();
+  const secondStart = job.currentRun();
+  release();
+  await first;
+  const previousRun = job.previousRun();
+  await sleep(50);
+  await job.trigger();
+  const [thirdStart, afterThird] = [job.currentRun(), job.previousRun()];
+  job.stop();
+  assertEquals(previousRun, secondStart);
+  assertEquals(afterThird, thirdStart);
 });
 
 test("Searches in different timezones don't affect each other", function () {

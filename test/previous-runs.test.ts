@@ -211,6 +211,29 @@ test("previousRuns() with stopAt should not return runs after stopAt", () => {
   assertEquals(runs[2].toISOString(), "2024-01-01T11:57:00.000Z");
 });
 
+test("previousRuns() counts interval from the reference even after stopAt", () => {
+  const job = new Cron("0 0 0 1 1 * 2026", {
+    utcOffset: 0,
+    interval: 5,
+    stopAt: "2026-01-01T00:00:01Z",
+  });
+  // Midnight is before stopAt and exactly five seconds before the first reference.
+  assertEquals(job.previousRuns(1, "2026-01-01T00:00:05Z"), [new Date("2026-01-01T00:00:00Z")]);
+  assertEquals(job.previousRuns(1, "2026-01-01T00:00:04Z"), []);
+});
+
+test("previousRuns() keeps stopAt exclusive and spaces earlier runs by interval", () => {
+  const job = new Cron("* * * * * *", {
+    utcOffset: 0,
+    interval: 5,
+    stopAt: "2026-01-01T00:00:10Z",
+  });
+  assertEquals(job.previousRuns(2, "2026-01-01T00:00:20Z"), [
+    new Date("2026-01-01T00:00:09Z"),
+    new Date("2026-01-01T00:00:04Z"),
+  ]);
+});
+
 test("previousRuns() should work with dayOffset option", () => {
   // Run on the 1st of every month, but offset by +1 day
   const job = new Cron("0 0 1 * *", { dayOffset: 1, utcOffset: 0 });
@@ -386,5 +409,39 @@ test("previousRuns() and nextRun() with interval give the same runs when skippin
       // The walking job continues from the runs it found, which are the same
       assertEquals(job().nextRun(date)?.toISOString(), walking.nextRun(date)?.toISOString(), label);
     }
+  }
+});
+
+test("previousRuns() with startAt and interval skips repeating minutes when the reference is after the active hours", () => {
+  // The skip within an hour or day must keep enough runs before its end. The reference is in the
+  // hours without matches, so the last runs are the ones before them.
+  const cases: [string, Record<string, unknown>, string, number][] = [
+    ["0 * 9-17 * * *", { timezone: "UTC", interval: 90 }, "2026-06-10T20:00:00Z", 5],
+    [
+      "0 * 9-17 * * 1-5",
+      { timezone: "Europe/Stockholm", interval: 120 },
+      "2026-06-13T12:00:00Z",
+      10,
+    ],
+    ["* * 2-4 * * *", { timezone: "UTC", interval: 2 }, "2025-09-10T20:00:00Z", 3],
+  ];
+  for (const [pattern, options, reference, n] of cases) {
+    const label = `${pattern} ${JSON.stringify(options)} ${reference}`;
+    const job = (year = "") =>
+      new Cron(pattern + year, { ...options, startAt: "2025-06-10T00:00:00Z", paused: true });
+    const date = new Date(reference);
+    // A year field turns off the skipping, so that job walks every run
+    const runs = job(" 2000-2100").previousRuns(n, date).map((d) => d.toISOString());
+    const skipping = job();
+    const internal = skipping as unknown as { _findOccurrence: (...args: unknown[]) => unknown };
+    const find = internal._findOccurrence.bind(skipping);
+    let searches = 0;
+    internal._findOccurrence = (...args: unknown[]) => {
+      searches++;
+      return find(...args);
+    };
+    assertEquals(skipping.previousRuns(n, date).map((d) => d.toISOString()), runs, label);
+    assertEquals(runs.length, n, label);
+    assertEquals(searches < 50_000, true, `${label}: ${searches} searches`);
   }
 });

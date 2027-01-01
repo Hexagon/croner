@@ -316,11 +316,18 @@ class CronDate<T = undefined> {
   }
 
   /**
-   * Sets internals by deep copying another CronDate
+   * Sets internals by copying another CronDate, or converting it if a different target timezone
+   * or UTC offset was requested.
    *
    * @param {CronDate} d - Input date
    */
   private fromCronDate(d: CronDate<T>) {
+    if (this.tz !== void 0 && this.tz !== d.tz) {
+      // CronDate.getTime() drops milliseconds in a named timezone, so add them back here
+      this.fromDate(new Date(d.getTime() + (typeof d.tz === "string" ? d.ms : 0)));
+      return;
+    }
+
     this.tz = d.tz;
     this.year = d.year;
     this.month = d.month;
