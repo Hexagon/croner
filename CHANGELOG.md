@@ -5,6 +5,27 @@ All notable changes to Croner will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Hourly jobs could skip runs when the clock went back more than three hours, as in
+  Pacific/Kwajalein in 1969 (#616).
+- With `interval` and no `startAt`, a job in a named timezone could skip a run due just as a
+  previous callback returned. It now runs as it does with a fixed UTC offset (#620).
+- `previousRuns()`, `nextRun()`, and `match()` could emit or accept dates outside the supported
+  1-9999 year range, or bypass explicit year constraints, when a timezone, `utcOffset`, or
+  `dayOffset` shifted the wall clock past year 9999 or before year 1 (#614).
+- Bundlers that use the legacy `browser` package field, such as Parcel, Browserify and older
+  React Native (Metro), loaded the standalone browser script and got no `Cron` export. The field
+  is removed, so they load the module or CommonJS entry. `exports` and the script tag URLs are
+  unchanged (#621).
+
+### Contributors
+
+Thanks to @404rez (#616) and @Sqhao-O (#614) for their first contributions, and to @daTuzzo (#620)
+and @salfetka-gold (#621) for more fixes.
+
 ## [11.2.2] - 2027-01-01
 
 ### Changed

@@ -1162,7 +1162,7 @@ class Cron<T = undefined> {
     }
     // Without a year field, the pattern repeats with the calendar every 400 years, so a forward
     // walk whose matches all fall in a DST gap ends 400 years after it starts
-    const startYear = start.year;
+    const startYear = Math.max(1, start.year);
     while (candidate) {
       if (direction === 1 && pattern.starYear && candidate.year - startYear > 400) return null;
       const runAt = this._runAt(candidate, referenceMs, direction);
@@ -1410,8 +1410,10 @@ class Cron<T = undefined> {
         }
       }
 
-      // The next run is at least the interval later
-      if (ms + intervalMs >= endMs) break;
+      // A late start can put the next whole-second target inside the callback. Count from
+      // the actual start here, including milliseconds that getTime() drops in a named timezone.
+      const started = run.ms ? this._toMs(run) : ms;
+      if (started + intervalMs >= endMs) break;
       run = this._findOccurrence(ms, 1, true);
       index++;
     }
