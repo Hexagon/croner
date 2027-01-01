@@ -156,3 +156,102 @@ test("an interval that ends before year 1 or after year 9999 has no run", () => 
   const far = new Cron("* * * * * * 9999", { timezone: "UTC", interval: years * 4 });
   assertEquals(far.nextRun(reference), null);
 });
+
+test("previousRuns() clamps wall dates past year 9999 to supported years", () => {
+  const tokyoExplicit = new Cron("0 0 0 1 1 * 2025", { timezone: "Asia/Tokyo" });
+  const tokyoRuns = tokyoExplicit.previousRuns(1, "9999-12-31T23:30:00Z");
+  assertEquals(tokyoRuns.map((d) => d.toISOString()), ["2024-12-31T15:00:00.000Z"]);
+  assertEquals(tokyoExplicit.match(tokyoRuns[0]), true);
+
+  const offsetExplicit = new Cron("0 0 0 1 1 * 2025", { utcOffset: 60 });
+  assertEquals(
+    offsetExplicit.previousRuns(1, "9999-12-31T23:30:00Z").map((d) => d.toISOString()),
+    ["2024-12-31T23:00:00.000Z"],
+  );
+
+  const dayOffsetExplicit = new Cron("0 0 0 1 1 * 2025", { utcOffset: 0, dayOffset: -1 });
+  assertEquals(
+    dayOffsetExplicit.previousRuns(1, "9999-12-31T12:00:00Z").map((d) => d.toISOString()),
+    ["2024-12-31T00:00:00.000Z"],
+  );
+
+  const tokyoWildcard = new Cron("0 0 0 1 1 *", { timezone: "Asia/Tokyo" });
+  assertEquals(
+    tokyoWildcard.previousRuns(2, "9999-12-31T23:30:00Z").map((d) => d.toISOString()),
+    ["9998-12-31T15:00:00.000Z", "9997-12-31T15:00:00.000Z"],
+  );
+  assertEquals(tokyoWildcard.nextRun("9999-12-31T14:59:59Z"), null);
+
+  const lastSecond = new Cron("59 59 23 31 12 * 9999", { timezone: "Asia/Tokyo" });
+  const lastRuns = lastSecond.previousRuns(1, "9999-12-31T23:30:00Z");
+  assertEquals(lastRuns.map((d) => d.toISOString()), ["9999-12-31T14:59:59.000Z"]);
+  assertEquals(lastSecond.match(lastRuns[0]), true);
+});
+
+test("nextRun() and nextRuns() clamp wall dates before year 1 to supported years", () => {
+  const dayOffsetExplicit = new Cron("0 0 0 1 12 * 2025", { utcOffset: 0, dayOffset: 500 });
+  assertEquals(
+    dayOffsetExplicit.nextRun("0001-01-05T00:00:00Z")?.toISOString(),
+    "2027-04-15T00:00:00.000Z",
+  );
+
+  const offsetWildcardEnd = new Cron("59 59 23 31 12 *", { utcOffset: -60 });
+  assertEquals(
+    offsetWildcardEnd.nextRun("0001-01-01T00:00:00Z")?.toISOString(),
+    "0002-01-01T00:59:59.000Z",
+  );
+
+  const offsetWildcardStart = new Cron("0 0 0 1 1 *", { utcOffset: -60 });
+  assertEquals(
+    offsetWildcardStart.nextRuns(2, "0001-01-01T00:00:00Z").map((d) => d.toISOString()),
+    ["0001-01-01T01:00:00.000Z", "0002-01-01T01:00:00.000Z"],
+  );
+
+  // Starts >400 years before year 1 after dayOffset shift; _walk() must anchor from year 1
+  const largeDayOffset = new Cron("0 0 0 1 1 *", { utcOffset: 0, dayOffset: 200000 });
+  assertEquals(
+    largeDayOffset.nextRun("0001-01-01T00:00:00Z"),
+    new Date(utcDate(1, 1, 1).getTime() + 200000 * 86400000),
+  );
+
+  // Upper bound: no runs after year 9999
+  const upperUtc = new Cron("* * * * * *", { utcOffset: 0 });
+  assertEquals(upperUtc.nextRun("9999-12-31T23:59:59Z"), null);
+  const upperTokyo = new Cron("* * * * * *", { timezone: "Asia/Tokyo" });
+  assertEquals(upperTokyo.nextRun("9999-12-31T23:30:00Z"), null);
+});
+
+test("match() enforces supported years 1-9999 for wildcard-year patterns", () => {
+  const utcJan1 = new Cron("0 0 0 1 1 *", { utcOffset: 0 });
+  assertEquals(utcJan1.match(new Date("0000-01-01T00:00:00Z")), false);
+  assertEquals(utcJan1.match(new Date("+010000-01-01T00:00:00Z")), false);
+  assertEquals(utcJan1.match(new Date("0001-01-01T00:00:00Z")), true);
+  assertEquals(utcJan1.match(new Date("9999-01-01T00:00:00Z")), true);
+
+  // Wall clock shifted across year 9999 / year 1 boundaries by timezone or utcOffset
+  const tokyoJan1 = new Cron("0 0 0 1 1 *", { timezone: "Asia/Tokyo" });
+  assertEquals(tokyoJan1.match(new Date("9999-12-31T15:00:00Z")), false); // 10000-01-01 00:00:00 JST
+  const tokyoDec31 = new Cron("59 59 23 31 12 *", { timezone: "Asia/Tokyo" });
+  assertEquals(tokyoDec31.match(new Date("9999-12-31T14:59:59Z")), true); // 9999-12-31 23:59:59 JST
+
+  const minusOneDec31 = new Cron("59 59 23 31 12 *", { utcOffset: -60 });
+  assertEquals(minusOneDec31.match(new Date("0001-01-01T00:59:59Z")), false); // 0000-12-31 23:59:59
+  const minusOneJan1 = new Cron("0 0 0 1 1 *", { utcOffset: -60 });
+  assertEquals(minusOneJan1.match(new Date("0001-01-01T01:00:00Z")), true); // 0001-01-01 00:00:00
+});
+
+test("interval searches crossing into years 1-9999 respect supported year boundaries", () => {
+  // 10000-01-01 00:00:05 JST shifted back 9s lands at 9999-12-31 23:59:56 JST (inside 1-9999)
+  const tokyoWildcard = new Cron("* * * * * *", { timezone: "Asia/Tokyo", interval: 10 });
+  assertEquals(
+    tokyoWildcard.previousRuns(1, "9999-12-31T15:00:05Z").map((d) => d.toISOString()),
+    ["9999-12-31T14:59:55.000Z"],
+  );
+
+  // 0000-12-31 23:59:55 at UTC-1 shifted forward 9s lands at 0001-01-01 00:00:04 (inside 1-9999)
+  const offsetWildcard = new Cron("* * * * * *", { utcOffset: -60, interval: 10 });
+  assertEquals(
+    offsetWildcard.nextRun("0001-01-01T00:59:55Z")?.toISOString(),
+    "0001-01-01T01:00:05.000Z",
+  );
+});
