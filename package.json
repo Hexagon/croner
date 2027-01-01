@@ -1,6 +1,6 @@
 {
   "name": "croner",
-  "version": "11.2.2-dev.7",
+  "version": "11.2.3-dev.0",
   "description": "Trigger functions and/or evaluate cron expressions in JavaScript. No dependencies. Most features. All environments.",
   "author": "Hexagon <github.com/hexagon>",
   "homepage": "https://croner.56k.guru",
@@ -52,7 +52,6 @@
   ],
   "type": "module",
   "main": "./dist/croner.cjs",
-  "browser": "./dist/croner.umd.js",
   "module": "./dist/croner.js",
   "types": "./dist/croner.d.ts",
   "exports": {

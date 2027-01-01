@@ -1162,7 +1162,7 @@ class Cron<T = undefined> {
     }
     // Without a year field, the pattern repeats with the calendar every 400 years, so a forward
     // walk whose matches all fall in a DST gap ends 400 years after it starts
-    const startYear = start.year;
+    const startYear = Math.max(1, start.year);
     while (candidate) {
       if (direction === 1 && pattern.starYear && candidate.year - startYear > 400) return null;
       const runAt = this._runAt(candidate, referenceMs, direction);
@@ -1391,7 +1391,8 @@ class Cron<T = undefined> {
             current * repeat.segmentMs - offsetMs - 1000 -
               Math.ceil((n - 1) / runsPerCycle) * cycleMs,
           );
-          // Local resolution probes three hours on either side and reads the wall time as UTC.
+          // The wall time read as UTC is off by up to the offset, so keep changes that far away.
+          // A repeated local time farther off is never the next run.
           const margin = repeat.spans ? Math.max(3 * MS_PER_HOUR, Math.abs(offsetMs)) : MS_PER_HOUR;
           const changeMs = limitMs - ms < cycleMs
             ? undefined
@@ -1411,8 +1412,10 @@ class Cron<T = undefined> {
         }
       }
 
-      // The next run is at least the interval later
-      if (ms + intervalMs >= endMs) break;
+      // A late start can put the next whole-second target inside the callback. Count from
+      // the actual start here, including milliseconds that getTime() drops in a named timezone.
+      const started = run.ms ? this._toMs(run) : ms;
+      if (started + intervalMs >= endMs) break;
       run = this._findOccurrence(ms, 1, true);
       index++;
     }
