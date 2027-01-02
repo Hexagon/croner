@@ -44,7 +44,8 @@ interface CronOptions<T = undefined> {
   unref?: boolean;
 
   /**
-   * The maximum number of times the job will run.
+   * The maximum number of times the job will run. A non-negative integer, or Infinity for no
+   * limit. Anything else throws.
    * @default Infinity
    */
   maxRuns?: number;
@@ -201,6 +202,13 @@ function CronOptionsHandler<T = undefined>(options?: CronOptions<T>): CronOption
   options.fixedTimeRule = d(options.fixedTimeRule, "single-value");
   options.allowPast = d(options.allowPast, false);
 
+  // A numeric string is accepted, as for interval, utcOffset and dayOffset. It is not read with
+  // parseInt, which would make 1.5 one run, 1e21 one run and "5abc" five runs
+  const rawMaxRuns: unknown = options.maxRuns;
+  if (typeof rawMaxRuns === "string") {
+    options.maxRuns = rawMaxRuns.trim() === "" ? NaN : Number(rawMaxRuns);
+  }
+
   options.interval = options.interval === void 0 ? 0 : parseInt(options.interval.toString(), 10);
   options.utcOffset = options.utcOffset === void 0
     ? void 0
@@ -239,6 +247,13 @@ function CronOptionsHandler<T = undefined>(options?: CronOptions<T>): CronOption
     throw new Error("CronOptions: Supplied value for interval is not a number");
   } else if (options.interval < 0) {
     throw new Error("CronOptions: Supplied value for interval can not be negative");
+  }
+
+  if (
+    options.maxRuns !== Infinity &&
+    (!Number.isInteger(options.maxRuns) || (options.maxRuns as number) < 0)
+  ) {
+    throw new Error("CronOptions: maxRuns must be a non-negative integer or Infinity.");
   }
 
   if (options.utcOffset !== void 0) {

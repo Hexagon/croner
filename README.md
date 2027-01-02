@@ -167,7 +167,7 @@ When the error is about one field, `field` names it (`second`, `minute`, `hour`,
 | Key          | Default value  | Data type      | Remarks                               |
 |--------------|----------------|----------------|---------------------------------------|
 | name         | undefined      | String         | If you specify a name for the job, Croner will keep a reference to the job in the exported array `scheduledJobs`. The reference will be removed when the job stops or completes. |
-| maxRuns      | Infinite       | Number         |                                       |
+| maxRuns      | Infinite       | Number         | Non-negative integer or Infinity      |
 | catch	       | false          | Boolean\|Function        | Catch unhandled errors in triggered function. Passing `true` will silently ignore errors. Passing a callback function will trigger this callback on error. |
 | timezone     | undefined      | String         | Timezone in Europe/Stockholm format   |
 | startAt      | undefined      | String\|Date   | Date, or ISO 8601 formatted datetime (2021-10-17T23:43:00)<br>in local time (according to the timezone or utcOffset option if passed). Inclusive. The first run is the first pattern match at or after `startAt`, even with `interval` set. |

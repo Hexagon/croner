@@ -804,7 +804,8 @@ class Cron<T = undefined> {
   }
 
   /**
-   * Returns number of runs left, undefined = unlimited
+   * Returns number of runs left. Unlimited is undefined for a job created without an options
+   * object, and Infinity for one created with options.
    */
   public runsLeft(): number | undefined {
     return this._states.maxRuns;

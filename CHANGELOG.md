@@ -33,6 +33,11 @@ Thanks to @404rez (#616) and @Sqhao-O (#614) for their first contributions, and 
 
 ### Changed
 
+- `maxRuns` is validated: it must be a non-negative integer or `Infinity`, and anything else
+  throws `CronOptions: maxRuns must be a non-negative integer or Infinity.`, also from
+  `Cron.validate()`. Before, `NaN` and strings such as `"5abc"` meant no limit, a negative number,
+  `null` or `""` meant no runs, and a fraction such as `1.5` allowed one run more. A numeric string
+  such as `"2"` is still accepted.
 - A job uses about 3 kB of memory instead of about 83 kB. Each pattern held its own array of
   10000 years. Patterns with a wildcard year, which is all patterns of five or six fields, now
   share one array, which is frozen: `pattern.year` of such a pattern can no longer be written
