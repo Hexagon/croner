@@ -11,7 +11,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - With `interval` and no `startAt`, a sub-second run start (such as a late timer or manual
   `trigger()`) in the local timezone or with `utcOffset` could collide with a later whole-second
-  run in cycle detection and skip to the wrong next run.
+  run in cycle detection and skip to the wrong next run (#627).
 - Hourly jobs could skip runs when the clock went back more than three hours, as in
   Pacific/Kwajalein in 1969 (#616).
 - With `interval` and no `startAt`, a job in a named timezone could skip a run due just as a
@@ -26,8 +26,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Contributors
 
-Thanks to @404rez (#616) and @Sqhao-O (#614) for their first contributions, and to @daTuzzo (#620)
-and @salfetka-gold (#621) for more fixes.
+Thanks to @404rez (#616) and @Sqhao-O (#614) for their first contributions, and to @daTuzzo (#620),
+@salfetka-gold (#621) and @Daniel-Kim-Grata (#627) for more fixes.
 
 ## [11.2.2] - 2027-01-01
 
