@@ -7,6 +7,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- With `startAt` and `interval`, patterns such as `*/10 */5 8-17 * * MON-FRI` find runs faster
+  by skipping repeating cycles within consecutive matching hours or minutes (#564, #617).
+
 ### Fixed
 
 - With `interval` and no `startAt`, a sub-second run start (such as a late timer or manual
