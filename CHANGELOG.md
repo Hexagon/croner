@@ -33,6 +33,9 @@ Thanks to @404rez (#616) and @Sqhao-O (#614) for their first contributions, and 
 
 ### Changed
 
+- A paused job no longer keeps the process alive. Its timer is unreferenced until the job is
+  resumed, so a process whose only pending work is paused jobs now exits. A process that resumes
+  paused jobs later, as from a signal handler, needs something else to keep it running.
 - A job uses about 3 kB of memory instead of about 83 kB. Each pattern held its own array of
   10000 years. Patterns with a wildcard year, which is all patterns of five or six fields, now
   share one array, which is frozen: `pattern.year` of such a pattern can no longer be written
