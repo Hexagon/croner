@@ -1333,7 +1333,9 @@ class Cron<T = undefined> {
       runs.push(run);
       if (runs.length > n) runs.shift();
 
-      if (seen && ms >= resumeMs) {
+      // Cycle keys pack the whole-second UTC offset and the time in the period, so a sub-second
+      // first run (from a late start, trigger, or clock reset) cannot anchor a cycle.
+      if (seen && !run.ms && ms >= resumeMs) {
         const localMs = utcTime(run.year, run.month, run.day, run.hour, run.minute, run.second);
         const key = (localMs - ms) / 1000 * 1e9 + ((localMs % periodMs) + periodMs) % periodMs;
         const earlier = seen.get(key);
@@ -1364,7 +1366,7 @@ class Cron<T = undefined> {
         }
       }
 
-      if (repeat) {
+      if (repeat && !run.ms) {
         const localMs = utcTime(run.year, run.month, run.day, run.hour, run.minute, run.second);
         const offsetMs = localMs - ms;
         const current = Math.floor(localMs / repeat.segmentMs);

@@ -245,6 +245,73 @@ test("a run due during the callback still runs in a named timezone", async () =>
   }
 });
 
+test("a sub-second run does not corrupt short-cycle interval skipping", async () => {
+  // 3 ms shifts localMs - ms by -3_000_000 in the key, colliding :50:00.003 with :00:00.000.
+  for (const useLocal of [false, true]) {
+    const wall = (hour: number, minute: number, second = 0) =>
+      useLocal
+        ? new Date(2026, 0, 1, hour, minute, second).getTime()
+        : Date.UTC(2026, 0, 1, hour, minute, second);
+    const clock = useClock(wall(0, 49, 59));
+    const options: CronOptions = useLocal ? { interval: 4200 } : { interval: 4200, utcOffset: 0 };
+    const job = new Cron("0,50 * * * *", options);
+    try {
+      job.schedule(() => {});
+      clock.fire(3); // Starts at 00:50:00.003; grid runs are 02:00, 03:50, 05:00, 06:50, 08:00.
+      job.pause();
+      await settle();
+
+      clock.now = wall(6, 0);
+      const expected = [new Date(wall(6, 50)), new Date(wall(8, 0))];
+      assertEquals(job.nextRun(), expected[0]);
+      assertEquals(job.nextRuns(2), expected);
+      assertEquals(job.msToNext(), 50 * MINUTE);
+      const iterator = job.enumerate();
+      assertEquals([iterator.next().value, iterator.next().value], expected);
+
+      clock.now = wall(6, 40);
+      assertEquals(job.nextRun(), expected[0]);
+    } finally {
+      job.stop();
+      clock.restore();
+    }
+  }
+});
+
+test("a sub-second run does not corrupt daily interval cycle skipping", async () => {
+  // 1-day period: 50 ms shifts the key by 13h 53m 20s, colliding 13:53:20.050 with 00:00:00.000.
+  const clock = useClock(Date.UTC(2026, 0, 1, 13, 53, 20, 50));
+  const job = new Cron("0 0 * * *", { interval: 129600, utcOffset: 0, paused: true }, () => {});
+  try {
+    await job.trigger();
+    // Grid runs: Jan 4, 6, 8, 10, 12, 14 -> next run after Jan 15 12:00 is Jan 16 00:00.
+    clock.now = Date.UTC(2026, 0, 15, 12, 0, 0);
+    assertEquals(job.nextRun(), new Date(Date.UTC(2026, 0, 16, 0, 0, 0)));
+  } finally {
+    job.stop();
+    clock.restore();
+  }
+});
+
+test("a sub-second run does not corrupt weekly interval cycle skipping", async () => {
+  // 7-day period: 432 ms shifts the key by 5 days, colliding Tue 00:00:00.432 with Thu 00:00:00.
+  const clock = useClock(Date.UTC(2026, 0, 5, 23, 59, 59));
+  const job = new Cron("0 0 * * MON-FRI", { interval: 129600, utcOffset: 0 });
+  try {
+    job.schedule(() => {});
+    clock.fire(432); // Tuesday Jan 6 00:00:00.432.
+    job.pause();
+    await settle();
+
+    // Grid runs: Jan 6, 8, 12, 14, 16, 19, 21 -> next run after Jan 22 18:00 is Fri Jan 23.
+    clock.now = Date.UTC(2026, 0, 22, 18, 0, 0);
+    assertEquals(job.nextRun(), new Date(Date.UTC(2026, 0, 23, 0, 0, 0)));
+  } finally {
+    job.stop();
+    clock.restore();
+  }
+});
+
 test("isRunning() stays true when the next startAt slot is armed after a late run", async () => {
   const startAt = Date.UTC(2026, 0, 1, 0, 0, 5);
   const clock = useClock(startAt - SECOND);
