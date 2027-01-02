@@ -1,4 +1,4 @@
-import { assertEquals, assertThrows } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { test } from "@cross/test";
 import { Cron } from "../src/croner.ts";
 import { shouldNotThrow, shouldThrow, timeout } from "./utils.ts";
@@ -65,6 +65,61 @@ shouldThrow([
     () => new Cron("0 0 12 * * *", { stopAt: "00:35:00" }).nextRun(),
   ],
 ]);
+
+for (
+  const [option, malformed] of [
+    ["utcOffset", "+05:30"],
+    ["interval", "1h"],
+    ["dayOffset", "2days"],
+  ] as const
+) {
+  const invalidValues = [malformed, "", "   ", "Infinity", Infinity, "0x10", "1e3", "60.75"];
+  test(`Invalid numeric strings for ${option} should throw`, function () {
+    for (const value of invalidValues) {
+      const options = { [option]: value };
+      assertThrows(() => new Cron("0 0 12 * * *", options), Error, option);
+    }
+  });
+
+  test(`Cron.validate should reject invalid ${option}`, function () {
+    for (const value of invalidValues) {
+      const options = { [option]: value };
+      const result = Cron.validate("0 0 12 * * *", options);
+      assert(!result.valid);
+      assertStringIncludes(result.message, option);
+    }
+  });
+}
+
+test("Invalid utcOffset is reported before startAt and stopAt are read with it", function () {
+  const date = new Date("2030-01-01T00:00:00.500Z");
+  for (const dates of [{ startAt: date }, { stopAt: date }]) {
+    const options = { utcOffset: "+05:30", ...dates };
+    // @ts-expect-error Exercise a string from JavaScript callers
+    assertThrows(() => new Cron("0 0 12 * * *", options), Error, "utcOffset");
+  }
+});
+
+test("Integer strings and fractional numbers should work for utcOffset, interval and dayOffset", function () {
+  const pattern = "0 0 12 * * *";
+  for (
+    const [utcOffset, interval, dayOffset] of [
+      ["-120", "60", "-2"],
+      [" -120 ", "+60", "-2"],
+      [-120.75, 60.75, -2.75],
+    ]
+  ) {
+    const options = { utcOffset, interval, dayOffset };
+    // @ts-expect-error Exercise numeric strings from JavaScript callers
+    const job = new Cron(pattern, options);
+    assertEquals(
+      [job.options.utcOffset, job.options.interval, job.options.dayOffset],
+      [-120, 60, -2],
+    );
+    // @ts-expect-error Exercise numeric strings from JavaScript callers
+    assertEquals(Cron.validate(pattern, options), { valid: true });
+  }
+});
 
 test("Valid stopAt with Date should not throw", function () {
   let dayBefore = new Date(new Date().getTime() - 24 * 60 * 60 * 1000), // Subtract one day

@@ -9,6 +9,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `utcOffset`, `interval` and `dayOffset` took the leading number of a string and ignored the rest:
+  `"+05:30"` was read as 5 minutes and `"1h"` as 1 second. Such strings are now rejected (#619).
 - With `interval` and no `startAt`, a sub-second run start (such as a late timer or manual
   `trigger()`) in the local timezone or with `utcOffset` could collide with a later whole-second
   run in cycle detection and skip to the wrong next run (#627).
